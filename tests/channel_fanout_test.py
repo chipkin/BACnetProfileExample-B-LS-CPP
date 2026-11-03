@@ -212,10 +212,12 @@ def run(args, example, peer, client, hears_broadcasts):
     # Schedule 1 writes Channel 1 on the example's first tick. Whether device 389016 had been
     # bound by then decides the outcome; the example's console says which (section 2e).
     skipped = "cannot address it" in example.output()
-    expected = WRITE_STATUS_FAILED if skipped else WRITE_STATUS_SUCCESSFUL
+    # Stack 6.x (1e7dffe2b) sends the skipped member its write as soon as the I-Am binds it
+    # (older stacks dropped it), so a write that was skipped at first still ends successful.
+    expected = WRITE_STATUS_SUCCESSFUL
     seen, status = wait_write_status(client, args, expected, SETTLE_SECONDS)
     record(f"Channel 1 Write_Status follows Schedule 1's start-up write: {WRITE_STATUS_NAMES[expected]} "
-           f"({'389016 was not bound yet, so its write was skipped' if skipped else 'both members took it'}; "
+           f"({'389016 was not bound yet, so its write was held until its I-Am bound it' if skipped else 'both members took it'}; "
            "cl. 12.53.7)", seen, status)
     references = read(client, args, SCHEDULE, codec.PROPERTY_LIST_OF_OBJECT_PROPERTY_REFERENCES)
     reference_fields = dict(codec.context_values(references.value_octets or b""))

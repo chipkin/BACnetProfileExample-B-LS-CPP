@@ -23,9 +23,9 @@ that executes a write copies the relevant section here.
 - **[docs/PICS.md](docs/PICS.md)** - the Protocol Implementation Conformance
   Statement: every object, every property, and who answers it.
 
-> **Versions:** this document describes **example v1.3.0**, built and verified
-> against **CAS BACnet Stack 6.0.23** (`6.x` @ `69b6249f`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.5.0**.
+> **Versions:** this document describes **example v1.3.1**, built and verified
+> against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
@@ -48,8 +48,8 @@ Proved by the [Wire Tests](#wire-tests), against a Python Peer that plays device
 2. **One WriteGroup reaches both lights.** The client sends WriteGroup (group 1,
    channel 1, 60.0, priority 8). Channel 1 takes the value and the stack writes it
    to Jade, locally, and sends device 389016 a WriteProperty of Lighting Output 1
-   `Present_Value` = 60.0 at priority 8. The Peer acknowledges; `Write_Status` goes
-   IN_PROGRESS, then SUCCESSFUL (cl. 12.53.5, 12.53.7).
+   `Present_Value` = 60.0 at priority 8. The Peer acknowledges; `Write_Status`, which
+   the stack keeps, goes IN_PROGRESS, then SUCCESSFUL (cl. 12.53.5, 12.53.7).
 3. **Failure Mode - the other device goes offline.** The next WriteGroup still
    writes Jade. `Write_Status` stays IN_PROGRESS while the stack waits for 389016
    (a WriteProperty to Channel 1 meanwhile is refused with BUSY, cl. 12.53.5), and
@@ -65,22 +65,24 @@ The console shows the same thing:
 ```
 RX 21 bytes from 127.0.0.1:64935 (Network Port 1) - Unconfirmed: WriteGroup
 WriteGroup: Channel 1 (Garnet) <- 60.00 @ priority 8
-Channel 1 (Garnet) Write_Status = in-progress
 WriteProperty: Lighting Output 1 <- 60.00 @ priority 8
 TX 26 bytes to 127.0.0.1:64934 (Network Port 1) - ConfirmedRequest: WriteProperty Lighting_Output 1.Present_Value
 RX 9 bytes from 127.0.0.1:64934 (Network Port 1) - SimpleACK: WriteProperty
 Remote member (device 389016, Lighting Output 1): SimpleACK
-Channel 1 (Garnet) Write_Status = successful
 ```
+
+The console narrates the writes; `Write_Status` itself is the stack's, so read it over
+BACnet (it reads IN_PROGRESS while the remote write is out, then SUCCESSFUL).
 
 > **Every write to Channel 1 is forwarded.** At this Stack Pin the stack propagates
 > a WriteProperty and Schedule 1's write to Channel 1's members exactly as it does a
-> WriteGroup (135-2024 cl. 12.53.5), and `Write_Status` follows each of them
-> (`main.cpp` section 2e). Schedule 1 writes Channel 1 (100.0 at priority 12) on the
-> example's first tick, before device 389016 has answered a Who-Is, so the stack
-> cannot address it and skips its write: Jade takes 100 %, and `Write_Status` reads
-> FAILED until the next write that reaches both members. BUSY goes out with Error
-> Class OBJECT.
+> WriteGroup (135-2024 cl. 12.53.5), and the stack's `Write_Status` follows each of
+> them (`main.cpp` section 2e). Schedule 1 writes Channel 1 (100.0 at priority 12) on
+> the example's first tick, before device 389016 has answered a Who-Is. Jade takes
+> 100 % at once; the stack holds the write to 389016 until its I-Am binds it or
+> APDU_Timeout x (Number_Of_APDU_Retries + 1) = 40 s has passed, and `Write_Status` is
+> IN_PROGRESS meanwhile. A WriteProperty of Channel 1 `Present_Value` in that window
+> is refused BUSY (Error Class OBJECT, cl. 12.53.5): that is the stack's behaviour.
 
 ### What is Simulation here
 
@@ -147,7 +149,7 @@ today (from 00:00:05) means it is already writing 100 % when the device starts.
 The Channel forwards the Schedule's write to its members like any other (see the
 note above). The remote write itself is performed by the stack, addressed
 through its own Device_Address_Binding, not by application code; the application
-keeps `Write_Status` from the answers (`main.cpp` section 2e) - see
+leaves `Write_Status` to the stack (`main.cpp` section 2e) - see
 [TUTORIAL.md](TUTORIAL.md#how-the-remote-write-actually-happens) for the full
 mechanism.
 
@@ -226,20 +228,21 @@ first - the build needs the stack submodule.
 If your CAS BACnet Stack lives somewhere other than the bundled submodule, point
 CMake at it: `cmake -B build -S . -D CAS_STACK_DIR=/path/to/cas-bacnet-stack`.
 
-> **WriteGroup must be compiled into the stack.** The stack's default preset
-> (`STACK_OPTION_TARGET_FULL`) does not compile the WriteGroup service; only
-> `STACK_OPTION_WRITE_GROUP` (or `STACK_OPTION_PROFILE_B_LS`) does. Without it
-> the stack can neither execute nor send a WriteGroup, and this example stops at
-> start-up with `Error: Failed to enable the WriteGroup service.` The default
-> build above compiles the stack from source, and `CMakeLists.txt` defines
-> `STACK_OPTION_WRITE_GROUP` for it. If you link a prebuilt stack library
-> instead (`-D CAS_BACNET_STACK_LINK=STATIC` or `DLL`), build that library with
+> **WriteGroup must be compiled into the stack.** Without
+> `STACK_OPTION_WRITE_GROUP` the stack can neither execute nor send a WriteGroup,
+> and this example stops at start-up with `Error: Failed to enable the WriteGroup
+> service.` At this Stack Pin the stack's full preset (`STACK_OPTION_TARGET_FULL`)
+> turns it on, as `STACK_OPTION_PROFILE_B_LS` does; older stacks' full preset did
+> not. The default build above compiles the stack from source, and
+> `CMakeLists.txt` also defines `STACK_OPTION_WRITE_GROUP` for it. If you link a
+> prebuilt stack library instead (`-D CAS_BACNET_STACK_LINK=STATIC` or `DLL`),
+> make sure that library was built with WriteGroup, or build it with
 > `STACK_OPTION_WRITE_GROUP` defined - for example, on Windows, run the stack's
 > MSBuild with the environment variable `CL=-DSTACK_OPTION_WRITE_GROUP` (from Git
 > Bash in the example-series folder: `CL=-DSTACK_OPTION_WRITE_GROUP
 > tools/build-stack-static.sh BACnetProfileExample-B-LS-CPP`; write `-D`, not `/D`,
 > which Git Bash rewrites into a path). Stack issue
-> [#3954](https://github.com/chipkin/cas-bacnet-stack/issues/3954).
+> [#3954](https://github.com/chipkin/cas-bacnet-stack/issues/3954) (fixed).
 
 ## Run
 
@@ -254,9 +257,9 @@ CMake at it: `cmake -B build -S . -D CAS_STACK_DIR=/path/to/cas-bacnet-stack`.
 Expected output:
 
 ```
-BACnet B-LS (Lighting Supervisor) Example - C++ v1.3.0
+BACnet B-LS (Lighting Supervisor) Example - C++ v1.3.1
 CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.5.0
+Common helper (common/) version: 3.6.1
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
 FYI: Device 389017 ("Chipkin Example B-LS") ready. Vendor ID 389. Press 'h' for help.
@@ -268,18 +271,14 @@ FYI: Channel 1 (Garnet) fans every write out to Jade AND remote device 389016.
      exception for today (from 00:00:05) has it writing 100% now.
 RX 21 bytes from 192.168.3.64:47808 (Network Port 1) - Unconfirmed: I-Am
 Write: Channel 1 (Garnet) <- 100.00 @ priority 12
-FYI: remote device 389016 has not answered a Who-Is (no I-Am yet), so the stack
-     cannot address it: its write is skipped and Write_Status will be FAILED.
-Channel 1 (Garnet) Write_Status = in-progress
 WriteProperty: Lighting Output 1 Present_Value <- 100.00 @ priority 12
 TX 20 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: Who-Is DNET=65535
-Channel 1 (Garnet) Write_Status = failed (the remote member's write did not succeed)
 ```
 
 `Write:` is Schedule 1 writing Channel 1 as soon as the device starts: its demo
 exception event covers today from 00:00:05, so it is already in effect. The
-Channel forwards it to Jade at once; device 389016 is not known yet, so its write
-is skipped and `Write_Status` ends FAILED. The `Who-Is` is the stack's
+Channel forwards it to Jade at once; device 389016 is not known yet, so the stack
+holds its write and `Write_Status` stays IN_PROGRESS (up to 40 s, then FAILED). The `Who-Is` is the stack's
 Device_Address_Binding looking for device 389016. When it answers, the console
 prints `I-Am: remote device 389016 is at ... - Channel 1 can write to it now.`,
 and the next write to Channel 1 reaches it.
@@ -340,8 +339,9 @@ UDP port (`REMOTE_DEVICE_INSTANCE` in `main.cpp`; see
 3. **Read Channel 1** - `Channel_Number` / `Control_Groups` return `1` / `[1]`;
    `List_Of_Object_Property_References` returns two entries, one local
    (Lighting Output 1) and one remote (device 389016's Lighting Output 1);
-   `Write_Status` reads `failed` after Schedule 1's start-up write (device 389016
-   was not known yet) until the next write that reaches both members.
+   `Write_Status` reads `in-progress` after Schedule 1's start-up write (device 389016
+   was not known yet) until it binds or 40 s have passed, then `failed` until the next
+   write that reaches both members.
 4. **Write** - a WriteProperty to any writable object (e.g. Analog Output 1's
    `Present_Value`) is accepted; a WriteProperty to a read-only sensor (e.g.
    Analog Input 1) is rejected.
@@ -411,7 +411,7 @@ There is one example repository per standardized device profile in ASHRAE 135-20
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-LSC** Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) 🚧 | Ask | Ask | Ask | Ask | Ask |
+| **B-LSC** Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) | Ask | Ask | Ask | Ask | Ask |
 | **B-ALSC** Advanced Life Safety Controller | [B-ALSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ALSC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Access control controllers (Annex L.6)
@@ -419,7 +419,7 @@ There is one example repository per standardized device profile in ASHRAE 135-20
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
 | **B-ACC** Access Control Controller | [B-ACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
-| **B-AACC** Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| **B-AACC** Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
 
 ### Lighting controllers (Annex L.11)
 
@@ -479,18 +479,18 @@ Client-side profiles.
 | **B-EWS** Elevator Workstation | planned | — | — | — | — | — |
 | **B-AEWS** Advanced Elevator Workstation | planned | — | — | — | — | — |
 
-🚧 = in progress. ⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
+⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
 <!-- PROFILE-TABLE:END -->
 
 ## Versions
 
 | | |
 |---|---|
-| Example version | 1.3.0 |
-| `common/` helper | 3.5.0 |
-| CAS BACnet Stack | 6.0.23 — pinned at `6.x` @ `69b6249f`, compiled from source with `STACK_OPTION_WRITE_GROUP` |
+| Example version | 1.3.1 |
+| `common/` helper | 3.6.1 |
+| CAS BACnet Stack | 6.0.23 — pinned at `6.x` @ `1e7dffe2b`, compiled from source with `STACK_OPTION_WRITE_GROUP` |
 | Protocol_Revision | 30 (the stack default at the pin) |
-| Verified on | Windows (MSVC, VS 18, SOURCE), 2026-10-27 |
+| Verified on | Windows (MSVC, VS 18, SOURCE), 2026-11-01 |
 
 ## References
 

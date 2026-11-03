@@ -122,37 +122,43 @@ at this pin and the build will fail. Re-verify this section against
 `CASBACnetStackDLL.h`'s "Sprint 82" comment whenever the stack pin moves
 forward past a release that might reintroduce or further change this shape.
 
-## Write_Status: following the fan-out to its end
+## Write_Status: the stack keeps it
 
-`Write_Status` is required on a Channel, and the stack does not keep it. cl.
-12.53.5: "During the writing of values to members, Write_Status shall be
-IN_PROGRESS. At the end of writing all values, Write_Status shall change to
-SUCCESSFUL or FAILED based on the results of these writes." The application can
-see every one of those writes, so `main.cpp` section 2e keeps it:
+`Write_Status` is required on a Channel. cl. 12.53.5: "During the writing of values
+to members, Write_Status shall be IN_PROGRESS. At the end of writing all values,
+Write_Status shall change to SUCCESSFUL or FAILED based on the results of these
+writes." Since stack #4603 / #4694 the stack keeps it, for a Channel added with
+`BACnetStack_AddChannelObject`, and `CallbackGetPropertyEnumerated` is no longer asked
+for it. `main.cpp` section 2e is only the narration now:
 
-- **The start.** Every write to Channel 1 - a WriteGroup, a WriteProperty or
-  Schedule 1's - reaches `SetPropertyReal` / `SetPropertyNull` for the Channel, and the
-  stack then writes each member, all inside one `BACnetStack_Tick()`. The Channel's
-  Set callback sets `Write_Status` = IN_PROGRESS; the main loop closes the fan-out
-  after the tick. (For a WriteGroup the stack also calls `WriteGroupInhibitDelay`
-  first; that only labels the console line.)
+- **The start.** Every write to Channel 1 - a WriteGroup, a WriteProperty or Schedule
+  1's - reaches `SetPropertyReal` / `SetPropertyNull` for the Channel, and the stack
+  then writes each member, all inside one `BACnetStack_Tick()`. It reads IDLE until
+  the first write that has members to reach, then IN_PROGRESS.
 - **The local member.** Jade's Set callback accepts the value or refuses it (a level
-  outside 0..100 %). A refusal marks the fan-out failed.
+  outside 0..100 %). Return false with an Error Code to refuse; the stack counts a
+  refusal as a failure.
 - **The remote member.** The stack sends a confirmed WriteProperty. Its answer comes
   back through `HookSimpleAck`, `HookError`, `HookReject`, `HookAbort`, or - when
   device 389016 never answers - `HookTimeout`, after APDU_Timeout x
-  (Number_Of_APDU_Retries + 1) (10 s x 4 = 40 s with the stack's defaults at
-  6.x 4238a39f, which retries a confirmed request 3 times). The hooks
-  match the answer by the address `HookIAm` recorded for 389016. If 389016 has never
-  sent an I-Am, the stack skips it, and the fan-out is failed at once.
-- **The end.** Once no answer is outstanding, `Write_Status` is SUCCESSFUL, or
-  FAILED if any write failed.
-- **BUSY.** A WriteProperty of Channel 1 `Present_Value` while IN_PROGRESS is refused
-  with Error Class OBJECT, Error Code BUSY (cl. 12.53.5).
+  (Number_Of_APDU_Retries + 1) (10 s x 4 = 40 s with the stack's defaults). The
+  hooks still fire; here they only print. The stack also fails the remote member
+  itself when it cannot send (DeviceCommunicationControl DISABLE_INITIATION).
+- **A member with no address yet is held.** If 389016 has not sent an I-Am, the stack
+  keeps the write, seeks the device with a Who-Is, and sends it if the I-Am binds the
+  device within APDU_Timeout x (Number_Of_APDU_Retries + 1); otherwise it is FAILED.
+  `Write_Status` is IN_PROGRESS for that whole time.
+- **The end.** Once every member has been attempted and every remote transaction has
+  ended, `Write_Status` is SUCCESSFUL, or FAILED if any write failed.
+- **BUSY.** The stack answers a WriteProperty of Channel 1 `Present_Value` while
+  IN_PROGRESS with Error Class OBJECT, Error Code BUSY (cl. 12.53.5) without calling
+  the application. Do not add your own tracking: a host that refuses by returning
+  BUSY from its Set callback keeps a stale value and refuses writes the stack would
+  accept.
 
 At start-up Schedule 1 writes Channel 1 before device 389016 has answered a Who-Is,
-so its write to 389016 is skipped and `Write_Status` reads FAILED until the next
-write that reaches both members.
+so `Write_Status` is IN_PROGRESS for up to 40 s and a WriteProperty to Channel 1 in
+that window gets BUSY.
 
 ## What each object type needs you to serve
 
@@ -269,7 +275,7 @@ not in `accepted`, comes out as a ⚠ row - that is a defect, not a feature.
 | On start-up the app prints a wall of red `Error:` lines but the device works | **Expected — this is not your bug.** This is the stack's own debug logging: the device receives its **own** broadcast I-Am and logs a decode cascade, and a one-time UUID notice for the BACnet/SC datalink this IP-only example never configures. On a healthy start-up roughly half the output is these lines. |
 | Pressing `'s'` does nothing | This is a real gap, not a misunderstanding - see the note in [How Channel + WriteGroup + Schedule drive a remote write](#how-channel--writegroup--schedule-drive-a-remote-write). The demo exception event (today from 00:00:05) is in effect from start-up anyway. |
 | The example exits at start-up with `Error: Failed to enable the WriteGroup service.` | The stack was built without `STACK_OPTION_WRITE_GROUP`; its default preset leaves WriteGroup out. Use the default SOURCE build (`CMakeLists.txt` defines it), or rebuild your prebuilt stack library with it (README "Build"). |
-| `Write_Status` reads `failed` right after start-up | Schedule 1 wrote Channel 1 on the first tick, before device 389016 answered a Who-Is, so the stack could not address it and skipped its write (cl. 12.53.7). The next write to Channel 1 (a WriteProperty, `'w'`, or the Schedule's next transition) reaches both members once 389016 is known. |
+| `Write_Status` reads `in-progress` right after start-up and a WriteProperty to Channel 1 gets BUSY | Schedule 1 wrote Channel 1 on the first tick, before device 389016 answered a Who-Is, so the stack holds the write to it until the I-Am binds the device or 40 s have passed (cl. 12.53.5, 12.53.7), and refuses Channel writes BUSY meanwhile. Afterwards it reads `failed` until the next write to Channel 1 (a WriteProperty, `'w'`, or the Schedule's next transition) reaches both members. |
 | Calendar 1 ("Cream")'s `Date_List` always reads empty / `Present_Value` always reads `false` | This example adds Calendar 1 with plain `BACnetStack_AddObject` and puts nothing in its `Date_List`, so it is empty and `Present_Value` is `false`. The stack has since gained a stack-held Calendar (`BACnetStack_AddCalendarObject` and its `AddCalendarDateList*` exports; stack issues [#2034](https://github.com/chipkin/cas-bacnet-stack/issues/2034) and [#963](https://github.com/chipkin/cas-bacnet-stack/issues/963) are closed), which this example does not use yet. Schedule 1's exception event uses the direct date form (`AddScheduleExceptionEventWithCalendarEntry`), so it does not depend on the Calendar. |
 | A WriteGroup / remote write does not seem to reach the second device | The stack's Device_Address_Binding must have resolved the remote device's address first: the console prints `I-Am: remote device 389016 is at ...` when it has. The stack's own Who-Is goes out at start-up (then hourly); `'d'` sends another. The second device must be on the same subnet AND the same UDP port - a device on another port never hears a broadcast. `Write_Status` reads `failed` after a WriteGroup that could not reach it. See [How the remote write actually happens](#how-the-remote-write-actually-happens). |
 | CMake error: *"CAS BACnet Stack adapter not found under: ..."* | Submodules not initialized. Run `git submodule update --init --recursive` (or pass `-D CAS_STACK_DIR=...`). |

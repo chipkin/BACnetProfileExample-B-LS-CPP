@@ -166,7 +166,6 @@ static const uint32_t SERVICE_WRITE_GROUP = 40;
 static const uint32_t PROPERTY_IDENTIFIER_CHANNEL_NUMBER = 366;
 static const uint32_t PROPERTY_IDENTIFIER_CONTROL_GROUPS = 367;
 static const uint32_t PROPERTY_IDENTIFIER_LAST_PRIORITY = 369;
-static const uint32_t PROPERTY_IDENTIFIER_WRITE_STATUS = 370;
 
 // -- Lighting Output property identifiers (Property_Identifier enumeration) ---
 //    Full list: submodules/cas-bacnet-stack/source/BACnetPropertyIdentifier.h
@@ -227,7 +226,7 @@ static const float LIGHTING_STEP_INCREMENT_MAX = 100.0f;
 // 1. Example + device configuration
 // -----------------------------------------------------------------------------
 static const char* APP_NAME = "BACnet B-LS (Lighting Supervisor) Example - C++";
-static const char* APP_VERSION = "1.3.0";
+static const char* APP_VERSION = "1.3.1";
 
 // The device instance. BACnet requires this to be configurable, so it defaults
 // to 389017 and can be overridden on the command line with --deviceID. Keep it
@@ -418,21 +417,10 @@ static const uint32_t CHANNEL_CONTROL_GROUPS_COUNT = 1;
 // "The initial value of Last_Priority shall be 16."
 static uint32_t g_channelLastPriority = 16;
 
-// Write_Status (cl. 12.53.7), BACnetWriteStatus. The stack does not keep it: it
-// performs the Channel's writes to its members and tells this application how
-// each one went (the Set callbacks for the local member, the SimpleACK / Error /
-// Reject / Abort / Timeout hooks for the remote one), so the application keeps
-// it - see section 2e.
-static const uint32_t WRITE_STATUS_IDLE = 0;
-static const uint32_t WRITE_STATUS_IN_PROGRESS = 1;
-static const uint32_t WRITE_STATUS_SUCCESSFUL = 2;
-static const uint32_t WRITE_STATUS_FAILED = 3;
-static uint32_t g_channelWriteStatus = WRITE_STATUS_IDLE; // "shall be set to IDLE initially"
-
-// cl. 12.53.5: a WriteProperty of Present_Value while Write_Status is IN_PROGRESS
-// "shall cause a Result(-) ... 'Error Class' of OBJECT and an 'Error Code' of BUSY".
-// Verified against source/BACnetErrorCode.h at the pin: busy (82).
-static const uint32_t ERROR_CODE_BUSY = 82;
+// Write_Status (cl. 12.53.7) and the BUSY refusal of a write while it is IN_PROGRESS
+// (cl. 12.53.5) are the stack's: it keeps Write_Status from how each member write ends
+// (stack #4603 / #4694), answers OBJECT / BUSY itself, and no longer asks this
+// application for either. See section 2e.
 
 // --- Schedule 1 "Saffron" and Calendar 1 "Cream" (F-SCHED-E) ------------------
 static const uint32_t SCHEDULE_INSTANCE = 1;  // "Saffron"
@@ -1210,15 +1198,6 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
         // the stack never calls.
     }
 
-    // --- Channel 1's REQUIRED Write_Status (F-CHANNEL) ------------------------
-    // BACnetWriteStatus: 0 = idle, 1 = in-progress, 2 = successful, 3 = failed
-    // (source/BACnetWriteStatus.h). Kept by section 2e from what happened to the
-    // Channel's last writes to its members, local and remote.
-    if (objectType == OBJECT_TYPE_CHANNEL && objectInstance == CHANNEL_INSTANCE &&
-        propertyIdentifier == PROPERTY_IDENTIFIER_WRITE_STATUS) {
-        *value = g_channelWriteStatus;
-        return true;
-    }
     return false;
 }
 
@@ -1560,133 +1539,51 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
 }
 
 // -----------------------------------------------------------------------------
-// 2e. Channel 1's fan-out, followed to its end: Write_Status (cl. 12.53.5/.7)
+// 2e. Channel 1's fan-out: Write_Status (cl. 12.53.5/.7) is the stack's
 //
 // When anything writes Channel 1 - a WriteProperty, a WriteGroup, or Schedule 1 -
-// the stack writes the Channel's Present_Value
-// and then "propagate[s] that value to each of the members in the
-// List_Of_Object_Property_References" (cl. 12.53.5): Jade, locally, through
-// SetPropertyReal / SetPropertyNull below, and the Lighting Output on device
-// 389016 with a confirmed WriteProperty it sends itself. Write_Status is
-// IN_PROGRESS while those writes are under way, then SUCCESSFUL, or FAILED if
-// any of them "received an error, reject, or abort" (cl. 12.53.7). A member that
-// never answers is a failure too: the stack reports it through the Timeout hook
-// once APDU_Timeout x (Number_Of_APDU_Retries + 1) has passed (10 s x 4 = 40 s
-// here, the stack's defaults: it retries a confirmed request 3 times), and a member the stack cannot address - no I-Am from
-// 389016 yet - is skipped by the stack, so it is failed at once.
+// the stack writes the Channel's Present_Value and then "propagate[s] that value to
+// each of the members in the List_Of_Object_Property_References" (cl. 12.53.5):
+// Jade, locally, through SetPropertyReal / SetPropertyNull below, and the Lighting
+// Output on device 389016 with a confirmed WriteProperty it sends itself.
 //
-// Every one of those writes reaches SetPropertyReal / SetPropertyNull's Channel
-// arm, and the stack writes the members straight after it, inside the same
-// BACnetStack_Tick(), so the Channel arm starts the fan-out and the main loop
-// closes it after the tick. (The stack also calls WriteGroupInhibitDelay just
-// before a WriteGroup's write; that only labels the console line and lets the
-// WriteGroup through while IN_PROGRESS.) At start-up Schedule 1 writes Channel 1
-// before device 389016 has answered a Who-Is, so Write_Status reads FAILED until
-// the next write that reaches both members.
+// Since stack #4603 / #4694 the stack keeps the Channel's Write_Status and this
+// application is no longer asked for it. It reads IDLE until a write has members
+// to reach, IN_PROGRESS from that write, then SUCCESSFUL, or FAILED if any member
+// "received an error, reject, or abort" (cl. 12.53.7), a local member refused
+// (the Set callbacks below return false), or the stack could not send. While it is
+// IN_PROGRESS the stack answers a WriteProperty of Present_Value OBJECT / BUSY
+// without calling this application (cl. 12.53.5). A member on a device with no
+// address yet is HELD: the stack sends the write if an I-Am binds the device within
+// APDU_Timeout x (Number_Of_APDU_Retries + 1) = 10 s x 4 = 40 s here, and
+// Write_Status is FAILED if not, so a write to Channel 1 while device 389016 is
+// absent is refused BUSY for those 40 s. That is the stack's behaviour; the
+// application keeps none of it.
+//
+// What stays here is the console narration: the remote member's I-Am (HookIAm) and
+// the answers to the stack's WriteProperty to it (the SimpleACK / Error / Reject /
+// Abort / Timeout hooks) are printed, nothing more.
 // -----------------------------------------------------------------------------
-static bool g_writeGroupExecuting = false;  // WriteGroupInhibitDelay ran for Channel 1 this tick
-static bool g_fanOutStartedThisTick = false; // a write to Channel 1 is being propagated this tick
-static bool g_fanOutLocalFailed = false;     // a local member (Jade) refused its write
-static bool g_fanOutRemoteFailed = false;    // the remote member's write failed / was not sent
-static uint32_t g_remoteWritesOutstanding = 0; // remote writes sent, answer not yet seen
+static bool g_writeGroupExecuting = false;  // WriteGroupInhibitDelay ran for Channel 1 this tick (console label)
 
 // The remote member's address, from its I-Am (HookIAm). The stack's own
 // Device_Address_Binding is bound by the same I-Am; this copy is how the
-// application recognises the answer to the stack's WriteProperty.
+// console narration recognises the answer to the stack's WriteProperty.
 static bool g_remoteDeviceKnown = false;
 static uint8_t g_remoteDeviceAddress[6] = { 0 };
 static const uint8_t REMOTE_DEVICE_ADDRESS_LENGTH = 6; // BACnet/IP: 4 IP octets + 2 port octets
 
-static const char* WriteStatusName(uint32_t writeStatus) {
-    switch (writeStatus) {
-        case WRITE_STATUS_IDLE:        return "idle";
-        case WRITE_STATUS_IN_PROGRESS: return "in-progress";
-        case WRITE_STATUS_SUCCESSFUL:  return "successful";
-        case WRITE_STATUS_FAILED:      return "failed";
-        default:                       return "(other)";
-    }
-}
-
-// A WriteGroup has just written Channel 1: its writes to the members follow, in
-// this same tick.
-// DeviceCommunicationControl DISABLE_INITIATION (DM-DCC-B, section 2e's DCC
-// callback): while it holds, the device must not initiate requests (135-2024 cl.
-// 16.1), so the stack refuses to send the remote member's WriteProperty - and
-// tells the application nothing: no SimpleACK, Error or Timeout hook ever comes for
-// it. Without this, Write_Status would stay IN_PROGRESS for good and every later
-// WriteProperty to Channel 1 would be refused with BUSY. The callback records the
-// state (and the stack's own re-enable time, for a request with a duration).
-static bool g_initiationDisabled = false;
-static bool g_initiationDisabledUntilSet = false;
-static uint64_t g_initiationDisabledUntilMs = 0;
-
-static bool InitiationDisabledNow() {
-    if (g_initiationDisabled && g_initiationDisabledUntilSet && NowMilliseconds() >= g_initiationDisabledUntilMs) {
-        g_initiationDisabled = false; // the duration ran out; the stack re-enables on its own
-    }
-    return g_initiationDisabled;
-}
-
-static void BeginChannelFanOut() {
-    g_fanOutStartedThisTick = true;
-    g_fanOutLocalFailed = false;
-    g_fanOutRemoteFailed = false;
-    g_channelWriteStatus = WRITE_STATUS_IN_PROGRESS;
-    if (g_remoteDeviceKnown && InitiationDisabledNow()) {
-        // DISABLE_INITIATION: the stack will not send the remote member its write,
-        // and no hook reports that, so it is failed at once (cl. 12.53.7, 12.53.9).
-        g_fanOutRemoteFailed = true;
-        printf("FYI: DeviceCommunicationControl has disabled initiation, so the stack does not send\n"
-               "     remote device %u its write: Write_Status will be FAILED.\n", REMOTE_DEVICE_INSTANCE);
-    } else if (g_remoteDeviceKnown) {
-        ++g_remoteWritesOutstanding; // the stack sends it a WriteProperty now
-    } else {
-        // The stack only writes to a device it has an address for; it skips this
-        // member. cl. 12.53.9 calls that a communication failure.
-        g_fanOutRemoteFailed = true;
-        printf("FYI: remote device %u has not answered a Who-Is (no I-Am yet), so the stack\n"
-               "     cannot address it: its write is skipped and Write_Status will be FAILED.\n",
-               REMOTE_DEVICE_INSTANCE);
-    }
-    printf("Channel 1 (Garnet) Write_Status = %s\n", WriteStatusName(g_channelWriteStatus));
-}
-
-// A local member's write, as the fan-out made it: accepted (true) or refused.
-static bool NoteLocalMemberWrite(bool accepted) {
-    if (g_fanOutStartedThisTick && !accepted) {
-        g_fanOutLocalFailed = true;
-    }
-    return accepted;
-}
-
-// Once no member's answer is outstanding, Write_Status says how the writes went.
-static void FinishChannelFanOutIfDone() {
-    if (g_channelWriteStatus != WRITE_STATUS_IN_PROGRESS || g_remoteWritesOutstanding > 0) {
-        return;
-    }
-    g_channelWriteStatus = (g_fanOutLocalFailed || g_fanOutRemoteFailed) ? WRITE_STATUS_FAILED
-                                                                          : WRITE_STATUS_SUCCESSFUL;
-    printf("Channel 1 (Garnet) Write_Status = %s%s%s\n", WriteStatusName(g_channelWriteStatus),
-           g_fanOutLocalFailed ? " (a local member refused its write)" : "",
-           g_fanOutRemoteFailed ? " (the remote member's write did not succeed)" : "");
-}
-
 // The answer to the stack's WriteProperty to the remote member arrived (or the
-// stack gave up waiting for it).
+// stack gave up waiting for it). Narration only.
 static void NoteRemoteMemberAnswer(const uint8_t* connectionString, uint8_t connectionStringLength,
                                    bool succeeded, const char* what) {
-    if (!g_remoteDeviceKnown || g_remoteWritesOutstanding == 0 ||
-        connectionStringLength != REMOTE_DEVICE_ADDRESS_LENGTH ||
+    (void)succeeded;
+    if (!g_remoteDeviceKnown || connectionStringLength != REMOTE_DEVICE_ADDRESS_LENGTH ||
         memcmp(connectionString, g_remoteDeviceAddress, REMOTE_DEVICE_ADDRESS_LENGTH) != 0) {
         return; // not an answer from the remote member
     }
-    --g_remoteWritesOutstanding;
-    if (!succeeded) {
-        g_fanOutRemoteFailed = true;
-    }
     printf("Remote member (device %u, Lighting Output %u): %s\n",
            REMOTE_DEVICE_INSTANCE, REMOTE_OBJECT_INSTANCE, what);
-    FinishChannelFanOutIfDone();
 }
 
 // -----------------------------------------------------------------------------
@@ -1746,17 +1643,12 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
         propertyArrayIndex >= 1 && propertyArrayIndex <= BACNET_PRIORITY_ARRAY_SIZE;
     const bool channelPresentValueForm = propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE;
     if (c != NULL && objectType == OBJECT_TYPE_CHANNEL && (channelPriorityArrayForm || channelPresentValueForm)) {
-        if (!g_writeGroupExecuting && g_channelWriteStatus == WRITE_STATUS_IN_PROGRESS) {
-            // cl. 12.53.5: not while the last value is still being written out.
-            *errorCode = ERROR_CODE_BUSY;
-            return false;
-        }
         const uint8_t channelPriority = channelPriorityArrayForm ? (uint8_t)propertyArrayIndex : EffectivePriority(priority);
         CommandWrite(c, channelPriority, (double)value);
         g_channelLastPriority = channelPriority;
         printf("%s: Channel %u (Garnet) <- %.2f @ priority %u\n",
                g_writeGroupExecuting ? "WriteGroup" : "Write", objectInstance, value, channelPriority);
-        BeginChannelFanOut(); // the stack writes the members next, this tick (section 2e)
+        // The stack writes the members next, this tick, and keeps Write_Status (section 2e).
         return true;
     }
     (void)useArrayIndex;
@@ -1772,8 +1664,8 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
         if (propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE) {
             // Jade's Present_Value is written by a client, and by Channel 1's fan-out
             // (a WriteProperty or WriteGroup to the Channel, or Schedule 1). A
-            // refusal here is also how the fan-out learns that its local member
-            // failed (NoteLocalMemberWrite, section 2e).
+            // refusal here is how the stack learns that its local member failed,
+            // and it sets Write_Status FAILED (section 2e).
             const uint8_t writePriority = EffectivePriority(priority);
             // A special value runs its lighting command; "The special value itself is
             // not written to the priority array" (cl. 12.54.4).
@@ -1781,9 +1673,8 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
             if (specialOperation != LIGHTING_OPERATION_NONE) {
                 printf("WriteProperty: Lighting Output %u Present_Value special value %.1f = %s @ priority %u\n",
                        objectInstance, value, LightingOperationName(specialOperation), writePriority);
-                return NoteLocalMemberWrite(ExecuteLightingOperation(specialOperation, writePriority, 0.0f,
-                                                                     g_defaultFadeTime, g_defaultRampRate,
-                                                                     g_defaultStepIncrement, errorCode));
+                return ExecuteLightingOperation(specialOperation, writePriority, 0.0f, g_defaultFadeTime,
+                                                g_defaultRampRate, g_defaultStepIncrement, errorCode);
             }
             // "The valid range of values for the Present_Value is 0.0% to 100.0%" and
             // "Writes to Present_Value of values outside of the valid range of values
@@ -1792,7 +1683,7 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
             // !(in range) so a NaN is refused too.
             if (!(value >= LIGHTING_LEVEL_MIN && value <= LIGHTING_LEVEL_MAX)) {
                 *errorCode = ERROR_CODE_VALUE_OUT_OF_RANGE;
-                return NoteLocalMemberWrite(false);
+                return false;
             }
             // "If a lighting command is currently in progress and the Present_Value is
             // written at a higher or equal priority, the lighting command shall be
@@ -1935,17 +1826,13 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
         ((propertyIdentifier == PROPERTY_IDENTIFIER_PRIORITY_ARRAY && useArrayIndex &&
           propertyArrayIndex >= 1 && propertyArrayIndex <= BACNET_PRIORITY_ARRAY_SIZE) ||
          propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE)) {
-        if (!g_writeGroupExecuting && g_channelWriteStatus == WRITE_STATUS_IN_PROGRESS) {
-            *errorCode = ERROR_CODE_BUSY; // cl. 12.53.5, as in SetPropertyReal
-            return false;
-        }
         const uint8_t channelPriority = propertyIdentifier == PROPERTY_IDENTIFIER_PRIORITY_ARRAY
             ? (uint8_t)propertyArrayIndex : EffectivePriority(priority);
         CommandRelinquish(c, channelPriority);
         g_channelLastPriority = channelPriority;
         printf("%s: relinquished Channel %u (Garnet) @ priority %u\n",
                g_writeGroupExecuting ? "WriteGroup" : "Write", objectInstance, (unsigned)channelPriority);
-        BeginChannelFanOut(); // a Null is propagated too (cl. 12.53.5, 15.11.2)
+        // A Null is propagated too (cl. 12.53.5, 15.11.2); the stack keeps Write_Status (section 2e).
         return true;
     }
     (void)useArrayIndex;
@@ -2307,15 +2194,9 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
     } else {
         printf("DeviceCommunicationControl: %s (indefinitely)\n", action);
     }
-    // Section 2e follows initiation for Channel 1's remote member: the stack refuses
-    // to send it a write while initiation is disabled and reports nothing.
-    if (enableDisable == DCC_DISABLE_INITIATION) {
-        g_initiationDisabled = true;
-        g_initiationDisabledUntilSet = useTimeDuration;
-        g_initiationDisabledUntilMs = NowMilliseconds() + (uint64_t)timeDuration * 60000;
-    } else if (enableDisable == DCC_ENABLE) {
-        g_initiationDisabled = false;
-    }
+    // Channel 1's remote member: while initiation is disabled the stack does not send
+    // it the write and sets Write_Status FAILED itself (stack #4603), so nothing is
+    // tracked here.
     // Accept. Nothing to write to *errorCode on the success path.
     //
     // IMPORTANT, AND IT IS NOT WHAT YOU WOULD GUESS: this callback MUST set
@@ -2353,7 +2234,7 @@ bool WriteGroupInhibitDelay(const uint32_t deviceInstance, const uint32_t channe
     }
     // The stack asks this just before it writes Channel 1 for a WriteGroup, so it
     // also marks the writes that follow, this tick, as the WriteGroup's fan-out
-    // (section 2e).
+    // (console label only, section 2e).
     g_writeGroupExecuting = true;
     return false; // never inhibit - respect each reference's configured Execution_Delay
 }
@@ -2991,13 +2872,9 @@ int main(int argc, char** argv) {
         BACnetStack_Tick();
         LightingTick();
         // Section 2e: a write to Channel 1 (WriteProperty, WriteGroup or Schedule 1)
-        // fanned out inside that tick. The local member has answered; the remote one
-        // answers later, through the hooks.
+        // fanned out inside that tick; the stack keeps Write_Status. This only ends
+        // the WriteGroup label for the console lines.
         g_writeGroupExecuting = false;
-        if (g_fanOutStartedThisTick) {
-            g_fanOutStartedThisTick = false;
-            FinishChannelFanOutIfDone();
-        }
 
         switch (CASExampleHelper::PollKey()) {
             case CASExampleHelper::KeyCommand::Help:

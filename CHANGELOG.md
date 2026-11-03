@@ -7,7 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No changes yet._
+## [1.3.1] - 2026-11-02
+
+Built on CAS BACnet Stack 6.x (`1e7dffe2b`).
+
+### Changed
+
+- **CAS BACnet Stack updated** to 6.x `1e7dffe2b` (still version 6.0.23).
+- **Channel 1's Write_Status is kept by the stack** (stack
+  [#4603](https://github.com/chipkin/cas-bacnet-stack/issues/4603)). The example
+  no longer tracks it, serves it or refuses Channel writes with BUSY itself, and
+  the console no longer prints `Write_Status` lines: read the property over
+  BACnet. A member device that is not bound yet - as for Schedule 1's start-up
+  write, made before device 389016 has answered a Who-Is - now gets its write
+  once its I-Am binds it, within APDU_Timeout x (Number_Of_APDU_Retries + 1) =
+  40 s; until then `Write_Status` reads IN_PROGRESS and a WriteProperty to
+  Channel 1 is refused BUSY (Error Class OBJECT), and after it the write FAILS.
+  Before, that member's write was skipped and `Write_Status` read FAILED at once.
+  README and TUTORIAL describe the new behaviour; the Wire Test
+  `channel_fanout_test.py` checks that a member bound after start-up gets its
+  write.
+- **An I-Am also reaches a client on another UDP port.** At this stack
+  version, a broadcast the stack sends without a destination address, such as
+  the I-Am that answers a Who-Is, or an I-Have, is addressed by the example. It
+  still goes to the local subnet broadcast address, and is now also sent
+  unicast to the last client heard from a UDP port other than the example's own,
+  so a tool on the same computer on another port hears the answer. Only the
+  messages the stack addresses itself (network layer messages, I-Am, I-Have)
+  are copied. Vendored `common/` updated to 3.6.1; see `common/CHANGELOG.md`.
+- **README**: the WriteGroup build note says the stack's full preset compiles
+  WriteGroup at this pin (stack #3954); the profile example table is the same in
+  every example, with the blocked examples marked with their open stack issue.
 
 ## [1.3.0] - 2026-10-27
 
