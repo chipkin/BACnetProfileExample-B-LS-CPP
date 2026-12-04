@@ -14,7 +14,7 @@ is in progress, the Present_Value shall indicate the target level of the operati
 not the current value." Cl. 12.54.5: "When the value of In_Progress is IDLE,
 Tracking_Value shall be equal to Present_Value."
 
-A Python client (the Peer, a lighting supervisor) writes Lighting_Command fadeTo and
+A Python client (a lighting supervisor) writes Lighting_Command fadeTo and
 samples Tracking_Value and In_Progress every 0.1 s: Present_Value is the target at once,
 Tracking_Value climbs monotonically and in proportion to the elapsed time, In_Progress
 is FADE_ACTIVE until it arrives, then IDLE with Tracking_Value equal to Present_Value.

@@ -1,9 +1,9 @@
 # B-LS Wire Tests
 
 Tests that drive the running lighting supervisor over BACnet/IP from outside it, with
-Python-simulated Peers - never another example's binary. Two scripts:
+a Python-simulated device and client - never another example's binary. Two scripts:
 
-- **`channel_fanout_test.py`** - the B-LS Profile Function and its Failure Modes.
+- **`channel_fanout_test.py`** - what a B-LS is for, and what happens when a member fails.
   135-2024 Annex L.11.1: "A B-LS is any device that implements Channel objects and
   optionally Lighting Output and/or Binary Lighting Output objects with the ability to
   forward channel writes to other BACnet devices."
@@ -12,7 +12,7 @@ Python-simulated Peers - never another example's binary. Two scripts:
 
 The tests are written against the series' shared harness in
 [`../wiretest/`](../wiretest/README.md) (0.7.0, vendored like `common/`): the
-WriteGroup-Request encoder, the WriteProperty request parser and the Peer
+WriteGroup-Request encoder, the WriteProperty request parser and the simulated device
 (`wiretest.SimulatedServer`, a Python device whose objects take WriteProperty and
 which a test can take offline or make refuse writes) all come from there. Python 3
 standard library only - nothing to `pip install`.
@@ -46,21 +46,21 @@ test client (127.0.0.1, ephemeral UDP port)  - WriteGroup, ReadProperty, WritePr
 BACnetExampleBLS  UDP --port                 - Device 389017: Channel 1 "Garnet",
     |                                          Lighting Output 1 "Jade" (local member)
     |  the stack's WriteProperty, addressed through its Device_Address_Binding
-Peer (127.0.0.1, ephemeral UDP port)         - device 389016, Lighting Output 1
+Simulated device (127.0.0.1, ephemeral UDP port) - device 389016, Lighting Output 1
                                                (the remote member; CommandablePeer)
 ```
 
-On Linux/macOS the Peer also listens on the example's broadcast address and port
+On Linux/macOS device 389016 also listens on the example's broadcast address and port
 (`broadcast=`, POSIX `SO_REUSEADDR`), so it hears the example's broadcasts the way a
 device on the same network would. Windows cannot share the example's port (`common/`
-sets `SO_EXCLUSIVEADDRUSE`), so there the Peer announces itself with an I-Am instead,
+sets `SO_EXCLUSIVEADDRUSE`), so there device 389016 announces itself with an I-Am instead,
 as a device does when it starts, and the broadcast check is not made. A short probe run
 of the example first reads its broadcast address from its console.
 
 ## `channel_fanout_test.py` - one WriteGroup, two lights, and what happens when one fails
 
 1. **Binding.** The Who-Is the stack's Device_Address_Binding sends for device 389016
-   reaches the subnet broadcast (Linux/macOS), the Peer answers, and the Device's
+   reaches the subnet broadcast (Linux/macOS), device 389016 answers, and the Device's
    `Device_Address_Binding` lists 389016.
 2. **Start-up.** Schedule 1's `List_Of_Object_Property_References` names Channel 1
    `Present_Value`, no array index (a Channel has no Priority_Array, Table 12-62);
@@ -70,33 +70,29 @@ of the example first reads its broadcast address from its console.
    be addressed yet - the Schedule writes on the example's first tick, before 389016's
    I-Am binds it, and the stack skips a member it cannot address - and SUCCESSFUL if it
    could; the example's console says which.
-3. **The Profile Function.** WriteGroup group 1, channel 1, 60.0, priority 8: the Peer
+3. **What a B-LS is for.** WriteGroup group 1, channel 1, 60.0, priority 8: device 389016
    receives WriteProperty Lighting Output 1 `Present_Value` 60.0 at priority 8; Jade is
    60.0; Channel 1 is 60.0 with `Last_Priority` 8; `Write_Status` SUCCESSFUL.
-4. **Failure Mode - the remote member is offline** (the Peer answers nothing at all).
+4. **When it fails - the remote member is offline** (device 389016 answers nothing at all).
    A WriteGroup of 30.0 still writes Jade; `Write_Status` is IN_PROGRESS; a WriteProperty
    of Channel 1 `Present_Value` meanwhile gets Error Class OBJECT, Error Code BUSY
    (cl. 12.53.5); after the
-   stack's timeout `Write_Status` is FAILED; the Peer did receive the WriteProperty.
-   **Recovery:** the Peer back online, WriteGroup 80.0 reaches it and `Write_Status` is
+   stack's timeout `Write_Status` is FAILED; device 389016 did receive the WriteProperty.
+   **Recovery:** device 389016 back online, WriteGroup 80.0 reaches it and `Write_Status` is
    SUCCESSFUL.
-5. **Failure Mode - a member refuses.** The Peer answers Error: FAILED. Jade refuses
+5. **When it fails - a member refuses.** Device 389016 answers Error: FAILED. Jade refuses
    150 % (out of range): FAILED, Jade keeps its level. A valid WriteGroup afterwards:
    SUCCESSFUL.
 6. **A WriteProperty is forwarded too.** WriteProperty Channel 1 `Present_Value` 42.0 at
-   priority 9 is accepted, reaches Jade's `Priority_Array[9]` and the Peer, and
-   `Write_Status` ends SUCCESSFUL; a WriteProperty of 43.0 that the Peer refuses ends
+   priority 9 is accepted, reaches Jade's `Priority_Array[9]` and device 389016, and
+   `Write_Status` ends SUCCESSFUL; a WriteProperty of 43.0 that device 389016 refuses ends
    FAILED (a check that fails on a build that follows only a WriteGroup's fan-out).
 
 7. **DeviceCommunicationControl DISABLE_INITIATION** (cl. 16.1): a WriteProperty to
-   Channel 1 is accepted, the Peer receives nothing, and `Write_Status` ends FAILED
+   Channel 1 is accepted, device 389016 receives nothing, and `Write_Status` ends FAILED
    (the stack reports nothing for a write it refuses to send, so the example fails the
    remote member itself); after ENABLE the next write is accepted (not BUSY), reaches
-   the Peer and ends SUCCESSFUL.
-
-No `[KNOWN GAP]` lines remain: the stack defects they reported (a WriteProperty or
-Schedule write not forwarded, BUSY sent with Error Class PROPERTY) are fixed at the
-current Stack Pin (TODO.md "Fixed upstream").
+   device 389016 and ends SUCCESSFUL.
 
 A WriteGroup is unconfirmed, so the test watches the example's console for the line
 that says it arrived and sends it once more, with a `[RETRY]` line, if it does not
@@ -106,7 +102,7 @@ appear in 2 s. Every check reads its result over the wire.
 
 `fade_test.py`, `ramp_step_test.py`, `stop_priority_test.py`, `warn_test.py` and
 `refusal_test.py` are the B-LD example's Lighting Output Wire Tests, aimed at Jade: this
-example runs the same Lighting Output engine (`main.cpp` section 1b). Their shared
+example runs the same Lighting Output engine (`main.cpp` section 3). Their shared
 `lighting_setup.py` starts the example and relinquishes Schedule 1's start-up write to
 Jade (100 % at priority 12, through Channel 1), so each test starts with the light off
 and idle, as on B-LD.
@@ -122,7 +118,7 @@ and idle, as on B-LD.
   (`Egress_Active`); the `Present_Value` special values -1.0 to -7.0.
 - `refusal_test.py`: `NONE`, out-of-range fields, a `fadeTo` without a target level and
   an out-of-range `Present_Value` are refused with VALUE_OUT_OF_RANGE and change
-  nothing (part 1 of B-LD's `failure_test.py`; B-LS has no lamp Simulation for parts 2
+  nothing (part 1 of B-LD's `failure_test.py`; B-LS has no lamp simulation for parts 2
   and 3).
 
 ## `discovery_test.py` - every listed property reads as a value
@@ -173,40 +169,28 @@ supervisor is started several ways, and its help is checked:
 
 Run 2026-10-26, stack `6.x` @ `69b6249f`, Windows 11, SOURCE build (VS 18): discovery
 19/19, configuration 20/20, fade 31/31, ramp_step 24/24, stop_priority 19/19, warn 23/23,
-refusal 21/21, channel_fanout 29/29 - ALL WIRE TESTS PASSED. The earlier record follows.
-
-Run 2026-10-15, stack `6.x` @ `64b2cfac5` (6.0.23), example v1.2.0, `common/` 3.4.0,
-three runs in a row on each platform:
-
-| Platform | Build | `channel_fanout_test.py` | `discovery_test.py` |
-|---|---|---|---|
-| Windows 11 | STATIC (stack `ReleaseLib` `x64` built with `CL=-DSTACK_OPTION_WRITE_GROUP`, VS 18, NMake) | 18/18, 5 known gaps - PASS x3 | 18/18 - PASS x3 |
-| Linux (WSL Ubuntu 22.04) | SOURCE (g++; `CMakeLists.txt` defines `STACK_OPTION_WRITE_GROUP`) | 19/19, 5 known gaps - PASS x3 | 18/18 - PASS x3 |
-
-Windows has one check fewer: the Peer cannot hear the broadcast Who-Is there.
-
-With the series' standard STATIC library (built without `STACK_OPTION_WRITE_GROUP`)
-the example does not start - `Error: Failed to enable the WriteGroup service.` - and
-the test fails at "did not reach 'ready'". See TODO.md 1.
+refusal 21/21, channel_fanout 29/29 - ALL WIRE TESTS PASSED. On Linux,
+`channel_fanout_test.py` has one check more (30): device 389016 hears the broadcast
+Who-Is there, and cannot on Windows.
 
 ## Each check fails without what it checks
 
 Every counted check of `channel_fanout_test.py` was run against a build with one thing
-removed, on Linux, and failed; restoring it, it passed. Run 2026-10-15 at the same pin.
+removed, on Linux, and failed; restoring it, it passed. Run 2026-10-15.
 
 | Removed | Checks that failed |
 |---|---|
 | M1 `common/` 3.4.0's own-address broadcast redirect | Who-Is reaches the broadcast; Device_Address_Binding lists 389016; WriteGroup reaches 389016; SUCCESSFUL; IN_PROGRESS; BUSY; offline member was sent its write; recovery; SUCCESSFUL again (10/19 passed) |
 | M2 Channel 1's remote reference | the same nine (10/19) |
 | M3 Channel 1's local reference (Jade) | WriteGroup reaches Jade; offline still writes Jade; Jade refuses 150 % (16/19) |
-| M4 `Write_Status` always SUCCESSFUL at the end | FAILED on timeout; refusing Peer FAILED; Jade refusing FAILED (16/19) |
+| M4 `Write_Status` always SUCCESSFUL at the end | FAILED on timeout; refusing device 389016 FAILED; Jade refusing FAILED (16/19) |
 | M5 IN_PROGRESS never set | eight `Write_Status` / BUSY checks (11/19) |
 | M6 the BUSY refusal | BUSY (18/19) |
 | M7 Schedule 1 referencing `Priority_Array[12]` again | Schedule references Present_Value (18/19) |
 | M8 `Write_Status` served as the old constant 1 | IDLE at start-up and six more `Write_Status` checks (12/19) |
 | M9 `HookTimeout` not registered | FAILED on timeout and five more, all left IN_PROGRESS (13/19) |
 | M10 a local member's refusal not noted | Jade refuses 150 % (18/19) |
-| M11 `HookError` not registered | refusing Peer FAILED and three more (15/19) |
+| M11 `HookError` not registered | refusing device 389016 FAILED and three more (15/19) |
 | M12 `HookIAm` not registered | Device_Address_Binding lists 389016 (with its console line) and five `Write_Status` checks (13/19) |
 | M13 `WriteGroupInhibitDelay` not marking the fan-out | eight `Write_Status` / BUSY checks (11/19) |
 | M14 Schedule 1's reference to Channel 1 | Schedule references Present_Value; Schedule has written Channel 1 (17/19) |

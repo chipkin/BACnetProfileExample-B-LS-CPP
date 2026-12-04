@@ -8,10 +8,10 @@ Guidance for AI coding agents working in this repository. See
 
 A **tutorial** C++ example that implements the BACnet **B-LS (Lighting Supervisor)**
 profile using the CAS BACnet Stack. It is one of a series - one git repo per
-BACnet profile - and is the series' **canonical implementation of F-CHANNEL,
-F-EXTWRITE, and F-SCHED-E**. The top priority is that the code reads like a
-tutorial a customer can learn from and copy-paste. Favour clarity over
-cleverness.
+BACnet profile - and is the series' reference for the Channel object, a write to
+a remote device, and an executing Schedule (see "Where the code came from"). The
+top priority is that the code reads like a tutorial a customer can learn from and
+copy-paste. Favour clarity over cleverness.
 
 ## Layout
 
@@ -25,6 +25,7 @@ This repository is self-contained:
 - `docs/PICS.md` - the Protocol Implementation Conformance Statement. Its
   objects-and-properties section is GENERATED from `docs/objects.json`; do not
   hand-edit between the `OBJECTS-PROPERTIES` markers.
+- `TODO.md` - open items and known limits.
 - `docs/objects.json` - the input to that generator. Update it in the same change
   as any `main.cpp` change that adds an object or a `GetProperty*` branch.
 - `submodules/cas-bacnet-stack/` - the **CAS BACnet Stack** as a git submodule
@@ -67,18 +68,16 @@ in this `main.cpp`'s key-handling loop - pressing it is currently a no-op; the
 Schedule's demo exception event fires on its own by wall clock regardless. See
 [TUTORIAL.md](TUTORIAL.md#troubleshooting).)
 
-## The stack pin is not optional here
+## The stack version is not optional here
 
-This example **requires** a stack with the Channel/Schedule engine and the
-Device_Address_Binding (DAB) resolver, present at the pinned commit
-(`submodules/cas-bacnet-stack` @ `69b6249f`, `6.x`, 6.0.23). It does **not**
-register `RegisterCallbackChannelSendWritePropertyToRemote` or
-`RegisterCallbackScheduleSendWritePropertyToRemote` - **verify before assuming
-they exist**: at this pin they were removed (see the "Sprint 82" comment in
-`submodules/cas-bacnet-stack/source/CASBACnetStackDLL.h`, just above the debug
-message section) and replaced by the automatic DAB. Re-pinning forward past a
-release that reintroduces or further changes this shape needs a re-read of
-that comment, not an assumption this file is still accurate.
+This example **requires** a stack with the Channel/Schedule engine, WriteGroup
+and the Device_Address_Binding, present in the stack submodule this repository
+builds with (`submodules/cas-bacnet-stack`, `6.x`). The stack writes a Channel's
+remote members itself; there is no callback for the application to send that
+WriteProperty, so do not add one. When the stack submodule moves, re-read
+`BACnetStack_AddChannelObject`'s and `BACnetStack_AddObjectPropertyReferenceToChannel`'s
+doc comments in `CASBACnetStackDLL.h` rather than assuming this file is still
+accurate.
 
 ## Conventions
 
@@ -86,31 +85,30 @@ that comment, not an assumption this file is still accurate.
   "Garnet", Schedule "Saffron", Calendar "Cream", the seeded Lighting Output
   "Jade"); vendor id 389; device instance **389017**.
 - Implement **only** what B-LS requires - DS-RP-B, DS-WP-A, DS-WP-B, DS-WG-E-B,
-  DS-ALO-A, SCHED-E-B, DM-DDB-A/B, DM-DOB-B, DM-DCC-B, DM-TS-B/DM-UTC-B - but
-  expose **every required property** of each object for Protocol_Revision 30.
+  DS-ALO-A, SCHED-E-B, DM-DDB-A/B, DM-DOB-B, DM-DCC-B, and DM-TS-B or DM-UTC-B
+  (this example accepts both) - but expose **every required property** of each
+  object for Protocol_Revision 30.
 - Do **not** add COV, alarms, trending, or backup/restore - a B-LS does not
   require them.
-- **Every service number is verified against
-  `submodules/cas-bacnet-stack/source/BACnetServicesSupported.h` at the pin**,
-  never remembered or copied from a plan doc: readProperty=12, writeProperty=15,
-  writeGroup=40, deviceCommunicationControl=17, timeSynchronization=32,
-  utcTimeSynchronization=36.
-- **Channel 1's WRITE dispatch is NOT the usual shape.** Every other
-  commandable object in this file (Analog/Binary/Multi-State/Lighting Output)
-  is written via `PROPERTY_IDENTIFIER_PRESENT_VALUE` + the callback's
-  `priority` argument. A Channel's Present_Value write arrives on
-  `PROPERTY_IDENTIFIER_PRIORITY_ARRAY` with `useArrayIndex=true` and the index
-  AS the priority - see `BACnetStack_AddChannelObject`'s doc comment and the
-  Channel-specific branches in `SetPropertyReal`/`SetPropertyNull`/`GetPropertyReal`.
-  Copying the standard pattern for a new commandable object onto Channel
-  silently never fires.
+- **Every service number is checked against
+  `submodules/cas-bacnet-stack/source/BACnetServicesSupported.h`**, never
+  remembered: readProperty=12, writeProperty=15, writeGroup=40,
+  deviceCommunicationControl=17, timeSynchronization=32, utcTimeSynchronization=36.
+- **Channel 1's Present_Value is read and written in two shapes.** The stack
+  reads it like any commandable object (`Priority_Array` with an index 1..16,
+  through `GetPropertyReal` / `GetPropertyBool`); a write arrives on
+  `PROPERTY_IDENTIFIER_PRESENT_VALUE` with the `priority` argument. The
+  Channel-specific branches in `SetPropertyReal` / `SetPropertyNull` also accept
+  the `Priority_Array[index]` form. See `BACnetStack_AddChannelObject`'s doc comment.
 - `Channel_Number` and `Control_Groups` must be served (`GetPropertyUnsignedInteger`)
   and writable, or an incoming WriteGroup never matches this Channel at all -
   see the `BACnetStack_AddChannelObject` doc's "IMPORTANT" note.
-- Calendar 1's `Date_List` is a genuine, documented gap (see [TODO.md](TODO.md)
-  and stack issue [#2034](https://github.com/chipkin/cas-bacnet-stack/issues/2034)) -
-  do not attempt to "fix" it by inventing a callback shape that does not exist;
-  extend `TODO.md` instead if a future stack version adds one.
+- Calendar 1's `Date_List` is empty (see [TODO.md](TODO.md)): it is added with
+  plain `BACnetStack_AddObject`. Adopting `BACnetStack_AddCalendarObject` is the
+  fix; do not invent a callback shape for it.
+- `main.cpp` sections are numbered 1..11 in file order, named by what they do.
+  Use BIBB names (DS-WG-E-B, DS-WP-A, SCHED-E-B, ...) in code comments, not
+  internal feature tags.
 - **Never edit `common/` in this repo alone** - it is a vendored copy shared by
   every example, with its own version and changelog. To change it: edit, bump the
   version, add a changelog entry, then re-copy into every example repository.
@@ -131,23 +129,50 @@ start-up. Beyond the Wire Tests, verification is behavioural:
    `Protocol_Revision` is 30 and `Object_List` lists all twelve objects.
 4. Run the Wire Tests, `python3 tests/run_wire_tests.py --exe <the build>`, on
    Linux and Windows. `tests/channel_fanout_test.py` plays device 389016
-   (`REMOTE_DEVICE_INSTANCE` in `main.cpp`) as a Python Peer and sends the
-   WriteGroups: it checks that one WriteGroup reaches Jade and the Peer, that
-   Channel 1's `Write_Status` ends SUCCESSFUL, and the Failure Modes (Peer
-   offline, Peer refusing, Jade refusing). Every check was shown to fail
-   without the feature it checks (`tests/README.md`); keep it that way when
-   you add one.
+   (`REMOTE_DEVICE_INSTANCE` in `main.cpp`) as a simulated device and sends the
+   WriteGroups: it checks that one WriteGroup reaches Jade and device 389016, that
+   Channel 1's `Write_Status` ends SUCCESSFUL, and what happens when a member
+   fails (389016 offline, 389016 refusing, Jade refusing). Every check was shown
+   to fail without the feature it checks (`tests/README.md`); keep it that way
+   when you add one.
 5. Confirm the Schedule writes Channel 1 at start-up (its demo exception covers
    today from 00:00:05) - this one is easy to observe without a second
-   instance or an external client, and does not depend on the `'s'` key (see
-   the Conventions note above). The Channel forwards it to Jade (100 % at
-   priority 12); device 389016 is not known yet, so `Write_Status` reads FAILED.
+   instance or an external client, and does not depend on the `'s'` key. The
+   Channel passes it on to Jade (100 % at priority 12); device 389016 is not known
+   yet, so `Write_Status` reads IN_PROGRESS for up to 40 s, then FAILED.
 6. Confirm services that are not enabled (e.g. ReadPropertyMultiple, SubscribeCOV)
    are rejected.
 7. If you changed the objects or their properties, regenerate `docs/PICS.md`
    (`python tools/gen-objects-properties.py BACnetProfileExample-B-LS-CPP` from
    the series root) and confirm no row comes out flagged with ⚠. Check it is
    current with `... --check` before committing.
+
+## Where the code came from
+
+Copy-source bookkeeping, kept here rather than in the customer-facing files
+(`main.cpp`, README, TUTORIAL, PICS):
+
+- `main.cpp` started from the series template B-SS-CPP, then B-SA-CPP (the
+  commandable outputs) and B-LD-CPP (the Lighting Output).
+- B-LD-CPP is the series' reference for the commandable **Lighting Output**:
+  `main.cpp` sections 3 (the engine) and 7 (the Lighting_Command callbacks) here
+  are copies of B-LD-CPP's sections 3 and 8, plus the Present_Value /
+  Priority_Array wiring in `GetPropertyReal`, `GetPropertyBool`, `SetPropertyReal`
+  and `SetPropertyNull`. B-LS has no lamp-failure simulation (B-LD's sections 4
+  and 5); its one simulation line, `SimulationBlinkWarn()`, sits in section 3.
+  When one changes, change the other.
+- B-LD-CPP is also the reference for **DM-TS-B** (section 8 here, a synced
+  date-time served as Local_Date / Local_Time); B-LS also enables DM-UTC-B.
+- This repository is the series' reference for the **Channel object** (section 5,
+  the Channel arms of the Get/Set callbacks, the Channel set-up in `main()`), a
+  **write to a remote device** (the remote Channel reference; sections 5 and 10)
+  and an **executing Schedule** (the Schedule set-up in `main()`). A later example
+  that needs one of them copies it from here.
+- DeviceCommunicationControl and its password check came from B-ASC-CPP (now one
+  `PasswordAccepted()`, as in B-LD-CPP).
+- `tests/discovery_test.py` is the series' discovery test from B-SS-CPP;
+  `tests/fade_test.py`, `ramp_step_test.py`, `stop_priority_test.py`,
+  `warn_test.py` and `refusal_test.py` are B-LD-CPP's Lighting Output tests.
 
 ## Releasing
 

@@ -10,6 +10,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- **The lighting engine runs each operation of Table 12-67 in its own function**,
+  as in the B-LD example (`LightingFadeOrRampTo()`, `LightingStepUp()`,
+  `LightingWarnRelinquish()`, ...); `ExecuteLightingOperation()` checks the
+  operation, halts what it overrides and calls one of them. The behaviour is
+  unchanged.
+- **`main.cpp` sections are numbered 1 to 11** in file order and named by what
+  they do (they were 0, 1, 1b, 2, 2e, 2b, 2c, an unnumbered one, 2e again, 2d
+  and 3). The header says which sections are the B-LD example's Lighting Output
+  and where the B-LS part is.
+- **BIBB names instead of internal feature tags** in the code, README and PICS
+  (DS-WG-E-B, DS-WP-A, SCHED-E-B, ...); the copy-source notes moved to AGENTS.md
+  ("Where the code came from"). Section titles no longer name the sibling
+  example the code came from.
+- **One `PasswordAccepted()`** checks the DeviceCommunicationControl password,
+  as in the B-LD example.
+- **README in the series order:** a new "What is the B-LS (Lighting Supervisor)
+  profile?", the device tree, the scenario, the BIBB, service and object tables,
+  the Wire Tests listed by script; the store link is the series' one, and the
+  duplicate "Versions" table and the "License" section are gone.
+- **Links to the stack documentation on bacnetstack.com:** the profile and BIBB
+  pages, the object types, acting as a client, building the examples and
+  presets, troubleshooting and debug logging, the new-device checklist, serving
+  property values, the property callbacks, DeviceCommunicationControl, the
+  device clock, the Network Port and the `BACnetStack_Tick()` lifecycle. The
+  README's "What is BACnet?" now points to the BACnet primer.
+- **The profile example table** links each profile to its bacnetstack.com page,
+  and names the stack issues blocked examples wait on without linking them.
+- **Plain words instead of undefined terms** ("Simulation", "Failure Mode",
+  "Peer", "Profile Function", "DAB"). History notes, pin notes and references
+  to internal stack files are gone from the code and the docs.
+- **TODO.md** lists only open items; `docs/plan.md` (a stub) is removed.
+
+### Fixed
+
+- The build notes contradicted each other: `CMakeLists.txt` said the stack's
+  default preset (`STACK_OPTION_TARGET_FULL`) leaves WriteGroup out. At 6.1.2 it
+  turns it on, as `STACK_OPTION_PROFILE_B_LS` does; the README, CMakeLists.txt
+  and TUTORIAL now say so, and the README names the options the B-LS preset
+  leaves out (the object types other than Channel and Schedule).
+- The DeviceCommunicationControl comment said an unset `errorCode` answers
+  SERVICES / success(84); at 6.1.2 it answers SECURITY / password-failure. It
+  also mentioned an "accumulator loop" that did not exist, and said "rev 24"
+  for Protocol_Revision 30.
+- The `GetProperty*` comments no longer say a declined `Object_Name` reads back
+  as "undefined" (it reads "Object <type>,<instance>"), or that a Network Port's
+  `APDU_Length` is asked for; the dead `APDU_Length` branch is gone (the stack
+  answers it for a BACnet/IP port).
+- The code, README and PICS said B-LS requires both DM-TS-B and DM-UTC-B; it
+  requires one of them (this example supports both). The PICS BIBB table now
+  lists them, with the Annex K names for DS-WG-E-B, DS-ALO-A and SCHED-E-B.
+- The TimeSynchronization comment said only local TimeSynchronization is
+  enabled; UTCTimeSynchronization is enabled too.
+- The comments, TUTORIAL and PICS no longer say a Channel's Present_Value write
+  arrives on Priority_Array (at 6.1.2 it arrives on Present_Value with the
+  priority), that the application keeps `Write_Status`, or that a member whose
+  device is not bound yet is skipped.
+- `WriteGroupInhibitDelay` returns true, as the stack's documentation asks (the
+  stack does not read the value).
+- The `'w'` key's WriteGroup names Channel 1's channel number in its change list,
+  not its control group (both are 1, so the request on the wire is unchanged).
 
 ## [1.3.1] - 2026-11-02
 

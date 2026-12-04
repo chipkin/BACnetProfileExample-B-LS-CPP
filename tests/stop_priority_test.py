@@ -24,7 +24,7 @@ ANSI/ASHRAE 135-2024:
   Cl. 12.54.19: with no Transition property, the transition "shall be assumed to be
   NONE": a relinquish takes effect at once.
 
-The Peer is two lighting systems at once: a scheduler fading the light at priority 16
+The client is two lighting systems at once: a scheduler fading the light at priority 16
 and an operator overriding at priority 8.
 """
 import sys
