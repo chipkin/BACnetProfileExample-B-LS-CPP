@@ -20,7 +20,7 @@ the Channel's `Write_Status` says whether every one of those writes worked.
 
 > **Versions:** this document describes **example v1.3.1**, built and verified
 > against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
@@ -187,8 +187,8 @@ SubscribeCOV, alarms and events, trending, backup/restore.
 | WriteGroup | Matches Channel 1 by `Control_Groups` and `Channel_Number` and passes the value on to its members (DS-WG-E-B). |
 | Who-Is / I-Am | Answers Who-Is with I-Am, and broadcasts an I-Am on start-up (DM-DDB-B). |
 | Who-Has / I-Have | Answers Who-Has with I-Have (DM-DOB-B). |
-| DeviceCommunicationControl | Accepts an optional password-protected enable/disable-initiation request; the stack runs the state machine (DM-DCC-B). |
-| TimeSynchronization, UTCTimeSynchronization | Updates `Local_Date`/`Local_Time` from the request (DM-TS-B, DM-UTC-B). |
+| DeviceCommunicationControl | Accepts an enable/disable-initiation request, checking the password set with `--dcc-password`; the stack runs the state machine (DM-DCC-B). |
+| TimeSynchronization, UTCTimeSynchronization | Sets the device clock that `Local_Date`/`Local_Time` read (DM-TS-B, DM-UTC-B). |
 
 The device also **sends** requests (A-side): the stack's WriteProperty to device
 389016 (DS-WP-A, DS-ALO-A) and Who-Is (DM-DDB-A); the `'w'` and `'d'` keys send a
@@ -334,7 +334,7 @@ Expected output:
 ```
 BACnet B-LS (Lighting Supervisor) Example - C++ v1.3.1
 CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.6.1
+Common helper (common/) version: 3.7.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
 FYI: Device 389017 ("Chipkin Example B-LS") ready. Vendor ID 389. Press 'h' for help.
@@ -375,12 +375,10 @@ firewall. To use a different port, pass `--port` (see below).
 | `--port <n>` | `47808` | UDP port to listen on (BACnet/IP). |
 | `--deviceID <n>` | `389017` | The device's BACnet instance number (BACnet requires this to be configurable). |
 | `--deviceName <text>` | `Chipkin Example B-LS` | The Device object's `Object_Name`, 1..255 bytes, no control characters. It must be unique across the BACnet internetwork, so give every unit its own (BACnet requires it to be configurable, like the instance). An invalid value prints a warning and keeps the default. |
+| `--dcc-password <string>` | none | Require this password on DeviceCommunicationControl. Prints a `FYI: ... requires a password` line at start-up (never the password). |
 | `--xml` | off | Print every received and sent BACnet message as an indented XML block instead of a one-line summary (very verbose; for protocol debugging). |
 | `--help`, `-h` | - | Show usage and exit. |
 | `--version` | - | Print the example, stack, and `common/` helper versions, then exit. |
-
-The DeviceCommunicationControl password is `DCC_PASSWORD` in `main.cpp` (empty:
-any request is accepted), not a command-line option.
 
 ### Interactive commands
 
@@ -453,6 +451,7 @@ Python 3 standard library only.
 | `fade_test.py`, `ramp_step_test.py`, `stop_priority_test.py`, `warn_test.py`, `refusal_test.py` | Jade's `Lighting_Command` operations, refusals and timing (the B-LD example's Lighting Output tests; see [tests/README.md](tests/README.md)). |
 | `discovery_test.py` | What a client such as Explorer does when it discovers a device: Who-Is, the Device's `Object_List`, then every object's `Property_List` and a ReadProperty of every property it lists. Every read must come back as a value. |
 | `configuration_test.py` | The command line: `--deviceID` and `--deviceName` set the Device's instance and Object_Name at start-up (Who-Is, ReadProperty and Who-Has see them; a write of the name is refused), invalid names keep the default, and `--help` lists exactly the options the example reads. |
+| `dcc_test.py` | DeviceCommunicationControl with `--dcc-password`: a wrong or missing password is refused with PASSWORD_FAILURE, the right one accepted; disable-initiation keeps the device answering, enable restores it; with no `--dcc-password`, no password is required. |
 
 Run them all:
 

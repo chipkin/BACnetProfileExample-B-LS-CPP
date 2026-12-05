@@ -41,9 +41,9 @@ a line has a `ref:` tag, quote it when you contact Chipkin support.
 - **No ReadPropertyMultiple, no COV, no alarming, no trending, no backup/restore.**
   A B-LS does not require them (ANSI/ASHRAE 135-2024 Annex L.11), and the device
   rejects those requests.
-- **The DeviceCommunicationControl password is a constant**, `DCC_PASSWORD` in
-  `main.cpp` (empty: any request is accepted), not a command-line option. Set it
-  before you ship.
+- **The DeviceCommunicationControl password is a command-line option**
+  (`--dcc-password`, default none: any request is accepted). It shows in process
+  listings and shell history; a shipped device would keep it in protected storage.
 - **The Device's `Object_Name` and instance are set at start-up** (`--deviceName`,
   `--deviceID`), not over the network, and are not kept across a restart. The same
   holds for the lighting state, Channel 1 and the time a TimeSynchronization set.

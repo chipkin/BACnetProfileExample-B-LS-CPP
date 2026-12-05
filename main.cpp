@@ -116,7 +116,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
-#include <time.h>  // InitSyncedDateTimeFromHost() seeds Local_Date/Local_Time (section 8)
+#include <time.h>  // time() - the host clock under Local_Date/Local_Time (section 8)
 
 #if defined(_WIN32)
 #include <windows.h> // Sleep()
@@ -282,10 +282,12 @@ static const char* VENDOR_NAME = "Chipkin Automation Systems";
 static const char* MODEL_NAME = "CAS BACnet Stack Example - B-LS";
 static std::string g_firmwareRevision;
 
-// DeviceCommunicationControl password ("" = accept any request). Change this
-// to your device's secret before shipping. PasswordAccepted() (section 9)
-// checks it.
-static const char* DCC_PASSWORD = "";
+// DeviceCommunicationControl password, set with --dcc-password. A management
+// station may include a password with the request; the device accepts the
+// command only if it matches. It crosses the wire in PLAINTEXT - this is a guard
+// against accidents, not a security boundary.
+static const char* DEFAULT_DCC_PASSWORD = "";  // "" = no password required
+static const char* g_dccPassword = DEFAULT_DCC_PASSWORD;
 
 // The sensor objects (all instance 1) and their colour names.
 static const uint32_t ANALOG_INPUT_INSTANCE = 1;       // "Bronze"
@@ -1991,70 +1993,68 @@ bool SetPropertyLightingCommand(const uint32_t deviceInstance, const uint16_t ob
 // stack routes both services through this SAME SetSystemTime callback, so one
 // callback serves both. To accept only one, enable only that service.
 //
-// Local_Date / Local_Time: this callback ALSO stores the synced value into
-// g_syncedDateTime (below), which GetPropertyDate/GetPropertyTime (next) serve
-// back. Until the first TimeSynchronization arrives, g_syncedDateTime starts
-// seeded from the real host clock (see InitSyncedDateTimeFromHost, called once at
-// start-up) so a ReadProperty of Local_Date/Local_Time before any sync still
-// succeeds instead of erroring value-not-initialized.
+// Local_Date and Local_Time (Device properties 56 and 57) are this device's local
+// clock: the host's wall clock plus g_clockOffsetSeconds, the correction the last
+// TimeSynchronization applied (SetSystemTime below). The application must serve
+// both - the stack does not invent them. Before any sync the offset is 0, so a
+// read returns the host clock. A real device would set its RTC instead of keeping
+// an offset.
 // -----------------------------------------------------------------------------
-struct SyncedDateTime {
-    bool valid = false;
-    uint8_t yearMinus1900 = 0, month = 1, day = 1, weekday = 1;
-    uint8_t hour = 0, minute = 0, second = 0, hundredthSecond = 0;
-};
-static SyncedDateTime g_syncedDateTime;
+static time_t g_clockOffsetSeconds = 0;
 
-// Seed g_syncedDateTime from the host OS clock at start-up, so Local_Date /
-// Local_Time answer something sane even before a client ever sends
-// TimeSynchronization. ON REAL HARDWARE this would read the device's own RTC
-// instead.
-static void InitSyncedDateTimeFromHost() {
-    const time_t now = time(NULL);
-    struct tm parts;
+static bool GetDeviceLocalTm(struct tm* deviceLocalTm) {
+    const time_t deviceNow = time(NULL) + g_clockOffsetSeconds;
 #if defined(_WIN32)
-    localtime_s(&parts, &now);
+    return localtime_s(deviceLocalTm, &deviceNow) == 0;
 #else
-    localtime_r(&now, &parts);
+    return localtime_r(&deviceNow, deviceLocalTm) != NULL;
 #endif
-    g_syncedDateTime.yearMinus1900 = (uint8_t)parts.tm_year;
-    g_syncedDateTime.month = (uint8_t)(parts.tm_mon + 1);
-    g_syncedDateTime.day = (uint8_t)parts.tm_mday;
-    // BACnet weekday is 1=Monday..7=Sunday; struct tm's tm_wday is 0=Sunday..6=Saturday.
-    g_syncedDateTime.weekday = (uint8_t)(parts.tm_wday == 0 ? 7 : parts.tm_wday);
-    g_syncedDateTime.hour = (uint8_t)parts.tm_hour;
-    g_syncedDateTime.minute = (uint8_t)parts.tm_min;
-    g_syncedDateTime.second = (uint8_t)parts.tm_sec;
-    g_syncedDateTime.hundredthSecond = 0;
-    g_syncedDateTime.valid = true;
 }
 
+// SetSystemTime (DM-TS-B, DM-UTC-B). The stack executes TimeSynchronization and
+// calls this callback so the application can set its clock. This example sets its
+// device clock (g_clockOffsetSeconds above): Local_Date / Local_Time follow the
+// synchronised time from the next read.
 bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint8_t month,
                    const uint8_t day, const uint8_t weekday, const uint8_t hour,
                    const uint8_t minute, const uint8_t second, const uint8_t hundrethSeconds) {
+    (void)weekday;
+    (void)hundrethSeconds;
     if (deviceInstance != g_deviceInstance) {
         return false;
     }
-    // ON REAL HARDWARE: set your RTC here too. `year` is an offset from 1900, per
-    // BACnet. This example instead remembers the value so Local_Date/Local_Time
-    // (served below) read it back - see the block comment above.
-    g_syncedDateTime.yearMinus1900 = year;
-    g_syncedDateTime.month = month;
-    g_syncedDateTime.day = day;
-    g_syncedDateTime.weekday = weekday;
-    g_syncedDateTime.hour = hour;
-    g_syncedDateTime.minute = minute;
-    g_syncedDateTime.second = second;
-    g_syncedDateTime.hundredthSecond = hundrethSeconds;
-    g_syncedDateTime.valid = true;
-    printf("TimeSynchronization: %u-%02u-%02u %02u:%02u:%02u (Local_Date/Local_Time now read this back)\n",
-           (unsigned)(1900 + year), month, day, hour, minute, second);
+    // A time sync names one specific moment; a wildcard (255) field cannot set a clock.
+    const uint8_t UNSPECIFIED = 255;
+    if (year == UNSPECIFIED || month == UNSPECIFIED || day == UNSPECIFIED ||
+        hour == UNSPECIFIED || minute == UNSPECIFIED || second == UNSPECIFIED) {
+        printf("SetSystemTime: ignored - the date or time has an unspecified field\n");
+        return false;
+    }
+    // BACnet dates count years from 1900 (year value 0 == 1900), as struct tm does.
+    struct tm requestedTm;
+    memset(&requestedTm, 0, sizeof(requestedTm));
+    requestedTm.tm_year = year;
+    requestedTm.tm_mon = month - 1;
+    requestedTm.tm_mday = day;
+    requestedTm.tm_hour = hour;
+    requestedTm.tm_min = minute;
+    requestedTm.tm_sec = second;
+    requestedTm.tm_isdst = -1; // let the C library decide whether DST applies
+    const time_t requestedTime = mktime(&requestedTm);
+    if (requestedTime == (time_t)-1) {
+        printf("SetSystemTime: ignored - %04u-%02u-%02u %02u:%02u:%02u is not a valid local time\n",
+               1900u + year, month, day, hour, minute, second);
+        return false;
+    }
+    g_clockOffsetSeconds = requestedTime - time(NULL);
+    printf("SetSystemTime: %04u-%02u-%02u %02u:%02u:%02u (device clock is now %lld s from the host clock)\n",
+           1900u + year, month, day, hour, minute, second, (long long)g_clockOffsetSeconds);
     return true;
 }
 
-// GET - Local_Date / Local_Time, from g_syncedDateTime (see the block comment
-// above). The stack enables both on a device that executes TimeSynchronization;
-// without these callbacks a ReadProperty of either fails.
+// GET - Local_Date / Local_Time, from the device clock above. The stack enables
+// both on a device that executes TimeSynchronization; without these callbacks a
+// ReadProperty of either fails.
 bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      uint8_t* yearMinus1900, uint8_t* month, uint8_t* day, uint8_t* weekday,
@@ -2064,14 +2064,18 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
     (void)propertyArrayIndex;
     (void)errorCode;
     if (deviceInstance != g_deviceInstance || objectType != OBJECT_TYPE_DEVICE ||
-        objectInstance != g_deviceInstance ||
-        propertyIdentifier != PROPERTY_IDENTIFIER_LOCAL_DATE || !g_syncedDateTime.valid) {
+        objectInstance != g_deviceInstance || propertyIdentifier != PROPERTY_IDENTIFIER_LOCAL_DATE) {
         return false;
     }
-    *yearMinus1900 = g_syncedDateTime.yearMinus1900;
-    *month = g_syncedDateTime.month;
-    *day = g_syncedDateTime.day;
-    *weekday = g_syncedDateTime.weekday;
+    struct tm deviceLocalTm;
+    if (!GetDeviceLocalTm(&deviceLocalTm)) {
+        return false;
+    }
+    *yearMinus1900 = (uint8_t)deviceLocalTm.tm_year;
+    *month = (uint8_t)(deviceLocalTm.tm_mon + 1);
+    *day = (uint8_t)deviceLocalTm.tm_mday;
+    // tm_wday is 0=Sunday..6=Saturday; BACnetWeekday is 1=Monday..7=Sunday.
+    *weekday = (uint8_t)(((deviceLocalTm.tm_wday + 6) % 7) + 1);
     return true;
 }
 
@@ -2084,14 +2088,17 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
     (void)propertyArrayIndex;
     (void)errorCode;
     if (deviceInstance != g_deviceInstance || objectType != OBJECT_TYPE_DEVICE ||
-        objectInstance != g_deviceInstance ||
-        propertyIdentifier != PROPERTY_IDENTIFIER_LOCAL_TIME || !g_syncedDateTime.valid) {
+        objectInstance != g_deviceInstance || propertyIdentifier != PROPERTY_IDENTIFIER_LOCAL_TIME) {
         return false;
     }
-    *hour = g_syncedDateTime.hour;
-    *minute = g_syncedDateTime.minute;
-    *second = g_syncedDateTime.second;
-    *hundredthSecond = g_syncedDateTime.hundredthSecond;
+    struct tm deviceLocalTm;
+    if (!GetDeviceLocalTm(&deviceLocalTm)) {
+        return false;
+    }
+    *hour = (uint8_t)deviceLocalTm.tm_hour;
+    *minute = (uint8_t)deviceLocalTm.tm_min;
+    *second = (uint8_t)deviceLocalTm.tm_sec;
+    *hundredthSecond = 0;
     return true;
 }
 
@@ -2104,8 +2111,8 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
 // A management station sends DeviceCommunicationControl to tell a device to stop
 // or resume initiating messages - useful to quiet a noisy device during
 // commissioning. The CAS BACnet Stack runs the enable/disable state machine (and
-// the optional re-enable timer); this callback checks the optional password and
-// tells the application what was asked.
+// the optional re-enable timer); this callback checks the optional password
+// (--dcc-password) and tells the application what was asked.
 //
 // Return true to accept. On a false return, set *errorCode to the error you
 // mean, on every path. If you leave it unset, the request is answered
@@ -2114,29 +2121,6 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
 // errors, and any other code as SECURITY / password-failure. This differs from
 // the SetProperty* callbacks, which fall back to write-access-denied.
 // -----------------------------------------------------------------------------
-
-// The DeviceCommunicationControl password check. A device with no configured
-// password (DCC_PASSWORD == "") accepts any request. The stack hands over the
-// password with its length; compare the length first, then the bytes - never
-// strcmp a BACnet CharacterString, which may legitimately contain a NUL. The
-// byte loop does not stop at the first wrong byte, but do not read it as a
-// security measure: the password crosses the wire in PLAINTEXT, so it is a
-// guard against accidents, not a security boundary. If you need real
-// protection, use BACnet/SC.
-static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
-    const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
-    if (requiredLength == 0) {
-        return true; // no password required
-    }
-    if (password == NULL || passwordLength != requiredLength) {
-        return false;
-    }
-    unsigned diff = 0;
-    for (uint32_t i = 0; i < requiredLength; ++i) {
-        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)DCC_PASSWORD[i]);
-    }
-    return diff == 0;
-}
 
 // DeviceCommunicationControl (DM-DCC-B).
 //
@@ -2159,9 +2143,11 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    // On a mismatch, password-failure: the stack pairs that code with Error Class
+    // The password crosses the wire in plaintext: a guard against accidents, not a
+    // security boundary. With no --dcc-password, any request is accepted. On a
+    // mismatch, password-failure: the stack pairs that code with Error Class
     // SECURITY (clause 16.1.1.3.1).
-    if (!PasswordAccepted(password, passwordLength)) {
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("DeviceCommunicationControl: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -2358,10 +2344,6 @@ int main(int argc, char** argv) {
     // Show printf output immediately, even when stdout is piped to a file.
     setvbuf(stdout, NULL, _IONBF, 0);
 
-    // Seed Local_Date/Local_Time from the host clock so they read back something
-    // valid even before any TimeSynchronization arrives (section 8).
-    InitSyncedDateTimeFromHost();
-
     // --- Load the CAS BACnet Stack -------------------------------------------
     // Required in every link mode (source/static/DLL) before any other
     // BACnetStack_* call - see CASBACnetStackAdapter.h. In DLL mode this is the
@@ -2387,19 +2369,23 @@ int main(int argc, char** argv) {
     // --- Command line + version --------------------------------------------
     // --help / --version print and exit, so handle them before we bind a socket
     // or touch the stack.
-    // The help lists only the options this example reads: no --dcc-password (the
-    // DeviceCommunicationControl password is DCC_PASSWORD in this file, not a
-    // command-line option), and --deviceName (read below).
+    // The help lists exactly the options this example reads: --dcc-password (a
+    // B-LS executes DeviceCommunicationControl), --deviceName and --xml (below).
     if (CASExampleHelper::HandleHelpAndVersionArgs(argc, argv, APP_NAME, APP_VERSION,
-                                                   false,   // no --dcc-password
+                                                   true,    // --dcc-password
                                                    true)) { // --deviceName
         return 0;
     }
     const uint16_t port = CASExampleHelper::ParsePortArg(argc, argv, 47808);
     g_deviceInstance = CASExampleHelper::ParseDeviceIdArg(argc, argv, g_deviceInstance);
     g_deviceName = CASExampleHelper::ParseDeviceNameArg(argc, argv, DEVICE_NAME);
+    g_dccPassword = CASExampleHelper::ParseDccPasswordArg(argc, argv, DEFAULT_DCC_PASSWORD);
     CASExampleHelper::ParseXmlLogArg(argc, argv); // --xml: dump every RX/TX frame as XML instead of one line (off by default)
     CASExampleHelper::PrintVersion(APP_NAME, APP_VERSION);
+    if (g_dccPassword[0] != '\0') {
+        // Say THAT a password is set, never what it is.
+        printf("FYI: DeviceCommunicationControl requires a password (--dcc-password).\n");
+    }
 
     // --- Bind the BACnet/IP socket -----------------------------------------
     if (!CASExampleHelper::SetupUDP(port)) {
@@ -2424,7 +2410,7 @@ int main(int argc, char** argv) {
     BACnetStack_RegisterCallbackGetPropertyCharacterString(GetPropertyCharString);
     BACnetStack_RegisterCallbackGetPropertyBool(GetPropertyBool);
     BACnetStack_RegisterCallbackGetPropertyOctetString(GetPropertyOctetString);
-    // Local_Date / Local_Time, served from g_syncedDateTime (section 8).
+    // Local_Date / Local_Time, the host clock plus the TimeSynchronization offset (section 8).
     BACnetStack_RegisterCallbackGetPropertyDate(GetPropertyDate);
     BACnetStack_RegisterCallbackGetPropertyTime(GetPropertyTime);
     // The "set" callbacks accept WriteProperty (DS-WP-B) to the commandable

@@ -136,9 +136,8 @@ and idle, as on B-LD.
    property identifier for each property that exists within the object".
 4. Network Port 1's **`IP_DNS_Server` (406)**, **`FD_BBMD_Address` (418)** and
    **`FD_Subscription_Lifetime` (419)** are each listed and read as a value: the
-   three reads Explorer 4.23.2.0 found failing at stack 6.0.21 (reported against
-   B-SS-CPP as #20, #21, #22; every example in the series serves the same
-   Network Port).
+   three reads Explorer 4.23.2.0 found failing at stack 6.0.21; every example
+   in the series serves the same Network Port.
 5. The Device's **`Description`** reads as its text, not an empty string. The
    stack holds at most 255 octets from a callback and refuses a longer value,
    which then reads as `""` - a value the walk in 3 still counts as read. The
@@ -161,9 +160,18 @@ supervisor is started several ways, and its help is checked:
    the Device's `Object_Name` is refused and changes nothing.
 3. **Boundaries:** an empty name and a 256-byte name each print a warning and
    keep the default; a 255-byte name (the limit) reads back whole.
-4. **`--help`** lists `--port`, `--deviceID`, `--deviceName` and `--xml`, and
-   not `--dcc-password` (the DeviceCommunicationControl password is a source
-   constant); with `--xml` each frame prints as an XML block.
+4. **`--help`** lists `--port`, `--deviceID`, `--deviceName`, `--dcc-password`
+   and `--xml` (`dcc_test.py` covers `--dcc-password`); with `--xml` each frame
+   prints as an XML block.
+
+## `dcc_test.py` - DeviceCommunicationControl with a password (DM-DCC-B)
+
+Started with `--dcc-password olive`. **When it fails**: DISABLE_INITIATION with a
+wrong password or none is refused with SECURITY / PASSWORD_FAILURE; the
+deprecated DISABLE is refused with SERVICES / SERVICE_REQUEST_DENIED. With the
+right password, DISABLE_INITIATION is accepted and the supervisor still answers
+ReadProperty and Who-Is; ENABLE is accepted. Started without `--dcc-password`, a
+request with no password is accepted.
 
 ## Results
 

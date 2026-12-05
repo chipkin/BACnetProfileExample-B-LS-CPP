@@ -96,10 +96,11 @@ def parser(description):
     return arguments
 
 
-def start_light(args, label="light", environment=None):
-    """Start the example, then relinquish Schedule 1's start-up write to Jade (via Channel 1,
-    priority 12) so the light is off and idle."""
-    example = wiretest.start(args.exe, ["--port", args.port], label, environment)
+def start_light(args, label="light", environment=None, options=()):
+    """Start the example on --port, `options` added to its command line, then relinquish
+    Schedule 1's start-up write to Jade (via Channel 1, priority 12) so the light is off
+    and idle."""
+    example = wiretest.start(args.exe, ["--port", args.port, *options], label, environment)
     light = Light(args)
     try:
         if not reset(light):

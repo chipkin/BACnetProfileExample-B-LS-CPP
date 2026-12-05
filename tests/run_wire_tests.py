@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPOSITORY))
 
 import wiretest  # noqa: E402  (the vendored harness at the repository root)
 
-SCRIPTS = ["discovery_test.py", "configuration_test.py", "fade_test.py", "ramp_step_test.py",
+SCRIPTS = ["discovery_test.py", "configuration_test.py", "dcc_test.py", "fade_test.py", "ramp_step_test.py",
            "stop_priority_test.py", "warn_test.py", "refusal_test.py", "channel_fanout_test.py"]
 
 

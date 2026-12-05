@@ -57,8 +57,8 @@ commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBLS [--port 47808] [--deviceID 389017] [--deviceName "Chipkin Example B-LS"]   # Linux/macOS
-.\build\Release\BACnetExampleBLS.exe [--port 47808] [--deviceID 389017] [--deviceName "Chipkin Example B-LS"]   # Windows
+./build/BACnetExampleBLS [--port 47808] [--deviceID 389017] [--deviceName "Chipkin Example B-LS"] [--dcc-password <string>] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBLS.exe [--port 47808] [--deviceID 389017] [--deviceName "Chipkin Example B-LS"] [--dcc-password <string>] [--xml]   # Windows
 ```
 
 Interactive keys: `h` help, `q` quit, up/down nudge Analog Input 1, `w` fire a
@@ -161,15 +161,17 @@ Copy-source bookkeeping, kept here rather than in the customer-facing files
   and `SetPropertyNull`. B-LS has no lamp-failure simulation (B-LD's sections 4
   and 5); its one simulation line, `SimulationBlinkWarn()`, sits in section 3.
   When one changes, change the other.
-- B-LD-CPP is also the reference for **DM-TS-B** (section 8 here, a synced
-  date-time served as Local_Date / Local_Time); B-LS also enables DM-UTC-B.
+- **DM-TS-B** (section 8) is the series' device clock, B-AAC-CPP's clock offset
+  (as in B-LD-CPP): Local_Date / Local_Time read the host clock plus the offset
+  the last TimeSynchronization set (this repository first kept a synced
+  date-time). B-LS also enables DM-UTC-B, through the same callback.
 - This repository is the series' reference for the **Channel object** (section 5,
   the Channel arms of the Get/Set callbacks, the Channel set-up in `main()`), a
   **write to a remote device** (the remote Channel reference; sections 5 and 10)
   and an **executing Schedule** (the Schedule set-up in `main()`). A later example
   that needs one of them copies it from here.
-- DeviceCommunicationControl and its password check came from B-ASC-CPP (now one
-  `PasswordAccepted()`, as in B-LD-CPP).
+- DeviceCommunicationControl came from B-ASC-CPP. It checks the `--dcc-password`
+  password with `CASExampleHelper::PasswordMatches`; `tests/dcc_test.py` covers it.
 - `tests/discovery_test.py` is the series' discovery test from B-SS-CPP;
   `tests/fade_test.py`, `ramp_step_test.py`, `stop_priority_test.py`,
   `warn_test.py` and `refusal_test.py` are B-LD-CPP's Lighting Output tests.

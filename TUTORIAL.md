@@ -28,7 +28,8 @@ name, description, firmware revision and device name are all in the
 `CHANGE ALL OF THIS BEFORE YOU SHIP` block at the top of `main.cpp`, with a
 per-field note on each saying what to change it to. The device name there is
 only the default: each unit takes its own with `--deviceName` at start-up, as
-it takes its instance with `--deviceID`. That block is the
+it takes its instance with `--deviceID`, and its DeviceCommunicationControl
+password with `--dcc-password`. That block is the
 authoritative checklist; it is in the source rather than here so it cannot be
 skipped by someone who only reads the code. The full checklist for a new device is
 on bacnetstack.com:
