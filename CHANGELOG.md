@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Peer", "Profile Function", "DAB"). History notes, pin notes and references
   to internal stack files are gone from the code and the docs.
 - **TODO.md** lists only open items; `docs/plan.md` (a stub) is removed.
+- CI: the checkout no longer leaves the access token in `.git/config`
+  (`persist-credentials: false`). The Wire Tests step is named "Wire Tests": it
+  runs every script in `tests/`, not only discovery.
 
 ### Fixed
 
@@ -90,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stack does not read the value).
 - The `'w'` key's WriteGroup names Channel 1's channel number in its change list,
   not its control group (both are 1, so the request on the wire is unchanged).
+- **A time sync now moves the clock the stack reads.** `SetSystemTime` sets
+  common/'s device clock (`CASExampleHelper::SetClockOffsetSeconds`), which
+  common/ hands the stack as its system time, and Local_Date / Local_Time are
+  served from it (`GetDeviceTime()`). The example kept an offset of its own that
+  only Local_Date / Local_Time used, so after a sync the stack's own time stamps
+  and COV subscription lifetimes stayed on the host clock. (Schedules and
+  Calendars already followed the sync: they read Local_Date / Local_Time.)
 
 ## [1.3.1] - 2026-11-02
 

@@ -1994,16 +1994,15 @@ bool SetPropertyLightingCommand(const uint32_t deviceInstance, const uint16_t ob
 // callback serves both. To accept only one, enable only that service.
 //
 // Local_Date and Local_Time (Device properties 56 and 57) are this device's local
-// clock: the host's wall clock plus g_clockOffsetSeconds, the correction the last
+// clock: the host's wall clock plus common/'s clock offset, the correction the last
 // TimeSynchronization applied (SetSystemTime below). The application must serve
 // both - the stack does not invent them. Before any sync the offset is 0, so a
 // read returns the host clock. A real device would set its RTC instead of keeping
 // an offset.
 // -----------------------------------------------------------------------------
-static time_t g_clockOffsetSeconds = 0;
 
 static bool GetDeviceLocalTm(struct tm* deviceLocalTm) {
-    const time_t deviceNow = time(NULL) + g_clockOffsetSeconds;
+    const time_t deviceNow = CASExampleHelper::GetDeviceTime();
 #if defined(_WIN32)
     return localtime_s(deviceLocalTm, &deviceNow) == 0;
 #else
@@ -2013,7 +2012,7 @@ static bool GetDeviceLocalTm(struct tm* deviceLocalTm) {
 
 // SetSystemTime (DM-TS-B, DM-UTC-B). The stack executes TimeSynchronization and
 // calls this callback so the application can set its clock. This example sets its
-// device clock (g_clockOffsetSeconds above): Local_Date / Local_Time follow the
+// device clock (common/'s SetClockOffsetSeconds): Local_Date / Local_Time follow the
 // synchronised time from the next read.
 bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint8_t month,
                    const uint8_t day, const uint8_t weekday, const uint8_t hour,
@@ -2046,9 +2045,9 @@ bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint
                1900u + year, month, day, hour, minute, second);
         return false;
     }
-    g_clockOffsetSeconds = requestedTime - time(NULL);
+    CASExampleHelper::SetClockOffsetSeconds((int64_t)(requestedTime - time(NULL)));
     printf("SetSystemTime: %04u-%02u-%02u %02u:%02u:%02u (device clock is now %lld s from the host clock)\n",
-           1900u + year, month, day, hour, minute, second, (long long)g_clockOffsetSeconds);
+           1900u + year, month, day, hour, minute, second, (long long)CASExampleHelper::GetClockOffsetSeconds());
     return true;
 }
 
