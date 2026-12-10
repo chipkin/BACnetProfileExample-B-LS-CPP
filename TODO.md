@@ -1,6 +1,6 @@
 # TODO
 
-Open items and known limits at 1.3.1. Nothing here stops the example from
+Open items and known limits at 1.4.0. Nothing here stops the example from
 building, running or answering a client as [README.md](README.md) describes. Where
 a line has a `ref:` tag, quote it when you contact Chipkin support.
 
