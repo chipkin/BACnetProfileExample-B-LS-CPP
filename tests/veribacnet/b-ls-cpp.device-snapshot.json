@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-06T06:03:01.283Z",
+  "capturedAt": "2026-12-10T01:40:37.679Z",
   "derivedBibbs": [
     "DM-DCC-B",
     "DM-DDB-B",
@@ -20,7 +20,7 @@
   },
   "identity": {
     "applicationSoftwareVersion": "1.3.1",
-    "firmwareRevision": "6.1.2.0",
+    "firmwareRevision": "6.3.0.0",
     "modelName": "CAS BACnet Stack Example - B-LS",
     "objectName": "Chipkin Example B-LS",
     "protocolRevision": 30,
@@ -589,7 +589,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.1.2.0"
+            "value": "6.3.0.0"
           }
         },
         "localDate": {
@@ -597,9 +597,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 5,
+              "day": 9,
               "month": 12,
-              "weekday": 6,
+              "weekday": 3,
               "year": 2026
             }
           }
@@ -609,10 +609,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 23,
+              "hour": 18,
               "hundredths": 0,
-              "minute": 3,
-              "second": 2
+              "minute": 40,
+              "second": 42
             }
           }
         },
@@ -1247,7 +1247,7 @@
                 "period": {
                   "calendarEntry": {
                     "value": {
-                      "day": 5,
+                      "day": 9,
                       "kind": "date",
                       "month": 12,
                       "weekday": 255,
