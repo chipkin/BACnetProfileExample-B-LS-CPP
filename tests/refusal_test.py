@@ -6,7 +6,7 @@
     python3 tests/refusal_test.py [--exe build/BACnetExampleBLS] [--port 47840]
 
 Part 1 of BACnetProfileExample-B-LD-CPP's tests/failure_test.py, aimed at this device's
-Jade (B-LS has no lamp Simulation, so parts 2 and 3 - the burnt-out lamp and the
+Jade (B-LS has no lamp simulation, so parts 2 and 3 - the burnt-out lamp and the
 Out_Of_Service Reliability write - do not apply).
 
 ANSI/ASHRAE 135-2024 cl. 12.54.6: "Lighting commands written with a required or optional

@@ -26,7 +26,7 @@ ANSI/ASHRAE 135-2024:
   TOGGLE_RESTORE writes Last_On_Value when Present_Value is 0.0%, else 0.0%.
 
 This is the end-of-day office scene of cl. 12.54's own example (Figure 12-14), with a
-5 s Egress_Time instead of 10 minutes. The blink itself is the Simulation's and "shall
+5 s Egress_Time instead of 10 minutes. The blink itself is the lamp simulation's and "shall
 not be reflected in the priority array or the tracking value"; Egress_Active is what a
 client can see.
 """

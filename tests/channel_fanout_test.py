@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
 # Public-domain example code (CC0) - see ../LICENSE.
-"""B-LS Profile Function: Channel 1 forwards a WriteGroup to a local light AND another device.
+"""What a B-LS is for: Channel 1 forwards a WriteGroup to a local light AND another device.
 
     python3 tests/channel_fanout_test.py [--exe build/BACnetExampleBLS] [--port 47840]
 
@@ -9,36 +9,36 @@
 Lighting Output and/or Binary Lighting Output objects with the ability to forward channel
 writes to other BACnet devices."
 
-The Peer is a Python BACnet/IP device standing in for remote device 389016, a light
+A simulated device - a Python BACnet/IP device - stands in for remote device 389016, a light
 (Lighting Output 1). The client is a Python BACnet client that sends WriteGroup. Checks:
 
   1. The example finds 389016 by itself: the Who-Is its Device_Address_Binding sends
      reaches the subnet broadcast (Linux/macOS, where a test can hear a broadcast), the
-     Peer answers, and Device_Address_Binding lists 389016. On Windows the Peer announces
+     device answers, and Device_Address_Binding lists 389016. On Windows device 389016 announces
      itself with an I-Am instead.
   2. Start-up: Schedule 1 references Channel 1's Present_Value and has written it (100.0
      at priority 12); the Channel has propagated it to Jade, and Write_Status records how
      that write went: FAILED when device 389016 could not be addressed yet (the Schedule
      writes on the example's first tick, before 389016's I-Am binds it, and the stack
-     skips a member it cannot address - cl. 12.53.7), SUCCESSFUL if it could.
-  3. Profile Function: a WriteGroup (group 1, channel 1, 60.0, priority 8) reaches BOTH
-     members - Jade (local) and the Peer's Lighting Output 1 as a WriteProperty at
+     holds a member it cannot address yet, then fails it - cl. 12.53.7), SUCCESSFUL if it could.
+  3. What a B-LS is for: a WriteGroup (group 1, channel 1, 60.0, priority 8) reaches BOTH
+     members - Jade (local) and device 389016's Lighting Output 1 as a WriteProperty at
      priority 8 - and Write_Status ends SUCCESSFUL.
-  4. Failure Mode (cl. 12.53.5 / 12.53.7): the Peer goes offline. A WriteGroup still writes
-     Jade, Write_Status is IN_PROGRESS while the stack waits for the Peer (a WriteProperty
+  4. When it fails (cl. 12.53.5 / 12.53.7): device 389016 goes offline. A WriteGroup still writes
+     Jade, Write_Status is IN_PROGRESS while the stack waits for device 389016 (a WriteProperty
      of Present_Value meanwhile is refused with Error Class OBJECT, Error Code BUSY), then
      FAILED when the
-     Peer's write times out. The Peer comes back: the next WriteGroup reaches it and
+     write to it times out. Device 389016 comes back: the next WriteGroup reaches it and
      Write_Status is SUCCESSFUL again.
-  5. Failure Mode: the Peer refuses the write (Error) -> FAILED; Jade refuses the value
+  5. When it fails: device 389016 refuses the write (Error) -> FAILED; Jade refuses the value
      (150 % is out of range) -> FAILED.
   6. A WriteProperty to Channel 1 (42.0 at priority 9) is propagated too (cl. 12.53.5):
-     it reaches Jade's Priority_Array[9] and the Peer, and Write_Status ends SUCCESSFUL;
-     one the Peer refuses (43.0) ends FAILED.
+     it reaches Jade's Priority_Array[9] and device 389016, and Write_Status ends SUCCESSFUL;
+     one device 389016 refuses (43.0) ends FAILED.
   7. DeviceCommunicationControl DISABLE_INITIATION (DM-DCC-B, cl. 16.1): a WriteProperty to
-     Channel 1 still writes the Channel, the device does not send the Peer its write, and
+     Channel 1 still writes the Channel, the device does not send device 389016 its write, and
      Write_Status ends FAILED (the stack reports nothing for a write it refuses to send);
-     after ENABLE the next write reaches the Peer and ends SUCCESSFUL, not BUSY.
+     after ENABLE the next write reaches device 389016 and ends SUCCESSFUL, not BUSY.
 
 Exit code 0 = every check passed.
 """
@@ -70,7 +70,7 @@ PROPERTY_WRITE_STATUS = 370
 WRITE_STATUS_IDLE, WRITE_STATUS_IN_PROGRESS, WRITE_STATUS_SUCCESSFUL, WRITE_STATUS_FAILED = 0, 1, 2, 3
 WRITE_STATUS_NAMES = {0: "idle", 1: "in-progress", 2: "successful", 3: "failed"}
 
-# The remote member, played by the Peer.
+# The remote member, played by the simulated device.
 REMOTE_DEVICE_INSTANCE = 389016
 REMOTE_LIGHT = (OBJECT_TYPE_LIGHTING_OUTPUT, 1)
 
@@ -168,7 +168,7 @@ def send_write_group(client, args, example, value, priority=8):
 
 
 def remote_write(peer, value, priority, seconds=3.0):
-    """The Peer's WriteProperty of its Lighting Output's Present_Value with this value/priority, if one arrives."""
+    """Device 389016's WriteProperty of its Lighting Output's Present_Value with this value/priority, if one arrives."""
     def found():
         for write in peer.writes_matching(REMOTE_LIGHT[0], REMOTE_LIGHT[1], codec.PROPERTY_PRESENT_VALUE):
             if codec.decode_application(write["value_octets"]) == value and write["priority"] == priority:
@@ -205,12 +205,12 @@ def run(args, example, peer, client, hears_broadcasts):
     bound = wait_for(lambda: "I-Am: remote device 389016" in example.output(), 5)
     binding = read(client, args, (codec.OBJECT_TYPE_DEVICE, DEVICE_INSTANCE), codec.PROPERTY_DEVICE_ADDRESS_BINDING)
     listed = binding.ok and (codec.OBJECT_TYPE_DEVICE, REMOTE_DEVICE_INSTANCE) in codec.decoded_values(binding.value_octets)
-    record("Device_Address_Binding lists device 389016 (the Peer's I-Am bound it)", bound and listed,
+    record("Device_Address_Binding lists device 389016 (its I-Am bound it)", bound and listed,
            binding.describe() if not listed else "")
 
     # --- 2. Start-up state ---------------------------------------------------------
     # Schedule 1 writes Channel 1 on the example's first tick. Whether device 389016 had been
-    # bound by then decides the outcome; the example's console says which (section 2e).
+    # bound by then decides the outcome; the example's console says which (section 5).
     skipped = "cannot address it" in example.output()
     # Stack 6.x (1e7dffe2b) sends the skipped member its write as soon as the I-Am binds it
     # (older stacks dropped it), so a write that was skipped at first still ends successful.
@@ -235,11 +235,11 @@ def run(args, example, peer, client, hears_broadcasts):
     record("Schedule 1's write to Channel 1 reaches Jade: Priority_Array[12] 100.0 (cl. 12.53.5)",
            is_close(jade_slot, 100.0), f"Jade Priority_Array[12]={jade_slot!r}")
 
-    # --- 3. The Profile Function: one WriteGroup, both members ----------------------
+    # --- 3. What a B-LS is for: one WriteGroup, both members -----------------------
     send_write_group(client, args, example, 60.0)
     arrived = remote_write(peer, 60.0, 8)
     record("WriteGroup 60.0 @ 8 reaches device 389016: WriteProperty Lighting Output 1 Present_Value 60.0 @ 8",
-           arrived is not None, "no such WriteProperty at the Peer" if arrived is None else "")
+           arrived is not None, "no such WriteProperty at device 389016" if arrived is None else "")
     jade_value = read_value(client, args, JADE, codec.PROPERTY_PRESENT_VALUE)
     record("WriteGroup 60.0 @ 8 reaches Jade (local member): Present_Value 60.0", is_close(jade_value, 60.0),
            f"Jade={jade_value!r}")
@@ -251,7 +251,7 @@ def run(args, example, peer, client, hears_broadcasts):
     seen, status = wait_write_status(client, args, WRITE_STATUS_SUCCESSFUL, SETTLE_SECONDS)
     record("Write_Status is SUCCESSFUL once both members have taken the value", seen, status)
 
-    # --- 4. Failure Mode: the remote member is offline, then comes back --------------
+    # --- 4. When it fails: the remote member is offline, then comes back -------------
     peer.mode = "offline"
     send_write_group(client, args, example, 30.0)
     jade_value = read_value(client, args, JADE, codec.PROPERTY_PRESENT_VALUE)
@@ -278,7 +278,7 @@ def run(args, example, peer, client, hears_broadcasts):
     record("Recovery: the member is back; WriteGroup 80.0 reaches it and Write_Status is SUCCESSFUL",
            arrived is not None and seen, f"remote write {'arrived' if arrived else 'missing'}, Write_Status {status}")
 
-    # --- 5. Failure Mode: a member refuses the value ---------------------------------
+    # --- 5. When it fails: a member refuses the value --------------------------------
     peer.mode = "refusing"
     send_write_group(client, args, example, 55.0)
     seen, status = wait_write_status(client, args, WRITE_STATUS_FAILED, SETTLE_SECONDS)
@@ -305,7 +305,7 @@ def run(args, example, peer, client, hears_broadcasts):
     record("WriteProperty to Channel 1 (42.0 @ 9) reaches device 389016", remote_write(peer, 42.0, 9) is not None)
     seen, status = wait_write_status(client, args, WRITE_STATUS_SUCCESSFUL, SETTLE_SECONDS)
     record("Write_Status follows the WriteProperty's propagation and ends SUCCESSFUL (cl. 12.53.7)", seen, status)
-    # A WriteProperty's propagation is followed, not only a WriteGroup's: the Peer refuses this one.
+    # A WriteProperty's propagation is followed, not only a WriteGroup's: device 389016 refuses this one.
     peer.mode = "refusing"
     written = client.write_property(args.port, CHANNEL[0], CHANNEL[1], codec.PROPERTY_PRESENT_VALUE,
                                     codec.application_real(43.0), priority=9)

@@ -18,23 +18,22 @@ see [README.md](../README.md).
 | **Vendor Identifier** | 389 |
 | **Product Name** | CAS BACnet Stack Example - B-LS |
 | **Product Model Number** | CAS BACnet Stack Example - B-LS |
-| **Application Software Version** | 1.3.1 |
-| **Firmware Revision** | 6.0.23.0 (the CAS BACnet Stack version) |
+| **Application Software Version** | 1.4.0 |
+| **Firmware Revision** | 6.3.0.0 (the CAS BACnet Stack version) |
 | **BACnet Protocol Version** | 1 |
 | **BACnet Protocol Revision** | 30 |
 
 **Product Description:** a BACnet/IP Lighting Supervisor built on the CAS
 BACnet Stack. It presents the B-SA-style read-only sensors and commandable
-outputs, a Lighting Output ("Jade"), a Channel ("Garnet") that fans a
-WriteGroup out to Jade and to a remote device's Lighting Output
-(F-CHANNEL / F-EXTWRITE) and reports in `Write_Status` whether every member
-took the value, and a Schedule ("Saffron") that writes the Channel on a timer
-(F-SCHED-E), plus a Calendar ("Cream"). The WriteGroup fan-out to both members,
-and its Failure Modes, are proved by the Wire Tests. The Schedule's write and
-a WriteProperty to the Channel are forwarded to its members the same way, and
-`Write_Status` follows each of them. It is a tutorial for
-implementers of the B-LS profile and the series' canonical implementation of
-F-CHANNEL, F-EXTWRITE and F-SCHED-E.
+outputs, a Lighting Output ("Jade"), a Channel ("Garnet") that passes a
+WriteGroup on to Jade and to a remote device's Lighting Output (DS-WG-E-B,
+DS-WP-A, DS-ALO-A) and reports in `Write_Status` whether every member took the
+value, and a Schedule ("Saffron") that writes the Channel at set times
+(SCHED-E-B), plus a Calendar ("Cream"). The WriteGroup fan-out to both members,
+and what happens when a member fails, are proved by the Wire Tests. The
+Schedule's write and a WriteProperty to the Channel are passed on to its members
+the same way, and `Write_Status` follows each of them. It is a tutorial for
+implementers of the B-LS profile.
 
 ## 2. BACnet standardized device profile (Annex L)
 
@@ -51,30 +50,31 @@ superset of B-GENERAL's, a conformant B-LS device also satisfies **B-GENERAL**
 | DS-RP-B | Data Sharing - ReadProperty - B |
 | DS-WP-A | Data Sharing - WriteProperty - A |
 | DS-WP-B | Data Sharing - WriteProperty - B |
-| DS-WG-E-B | Data Sharing - WriteGroup - Execute - B |
-| DS-ALO-A | Data Sharing - Application specific controllers - Lighting Output - A |
-| SCHED-E-B | Scheduling - Execute - B |
+| DS-WG-E-B | Data Sharing - WriteGroup - External - B |
+| DS-ALO-A | Data Sharing - Advanced Lighting Output - A |
+| SCHED-E-B | Scheduling - External - B |
 | DM-DDB-A | Device Management - Dynamic Device Binding - A |
 | DM-DDB-B | Device Management - Dynamic Device Binding - B |
 | DM-DOB-B | Device Management - Dynamic Object Binding - B |
 | DM-DCC-B | Device Management - Device Communication Control - B |
+| DM-TS-B | Device Management - TimeSynchronization - B |
+| DM-UTC-B | Device Management - UTCTimeSynchronization - B |
 
 No other BIBBs are supported. In particular this device does **not** support
 DS-RPM-B (ReadPropertyMultiple), DS-COV-B, any alarm and event (AE-*) BIBB,
 trending (T-*), or backup/restore (DM-BR-*).
 
+B-LS requires DM-TS-B or DM-UTC-B; this device supports both.
 TimeSynchronization (`SERVICE_TIME_SYNCHRONIZATION`) and UTCTimeSynchronization
 (`SERVICE_UTC_TIME_SYNCHRONIZATION`) are both enabled
-(`BACnetStack_SetServiceEnabled`) and served by `SetSystemTime`, matching
-DM-TS-B / DM-UTC-B, even though neither has a dedicated BIBB row in the B-LS
-requirement table above.
+(`BACnetStack_SetServiceEnabled`) and served by `SetSystemTime`.
 
 ## 4. Application services supported
 
 | Service | Initiate | Execute |
 |---|:---:|:---:|
 | ReadProperty | no | **yes** |
-| WriteProperty | **yes** (`'w'` demo key, via `SendWriteGroup`) | **yes** |
+| WriteProperty | **yes** (the stack, to Channel 1's remote member) | **yes** |
 | WriteGroup | **yes** (`'w'` demo key) | **yes** |
 | Who-Is | **yes** (`'d'` demo key) | **yes** |
 | I-Am | **yes** | **yes** |
@@ -87,22 +87,20 @@ requirement table above.
 An unsolicited I-Am is broadcast to the local subnet at start-up, as well as in
 response to Who-Is. I-Am is also executed (DM-DDB-A): a received I-Am fills the
 stack's Device_Address_Binding, which resolves Channel 1's remote member
-(device 389016; section 8). Any other confirmed service - including
+(device 389016; section 8 of this document). Any other confirmed service - including
 ReadPropertyMultiple and SubscribeCOV - is rejected. That rejection is part of
 the profile boundary, not a limitation to work around.
 
 ## 5. Segmentation capability
 
 Segmentation is **supported in both directions**
-(`Segmentation_Supported` = `segmented-both`), by the stack: at `6.x` @
-`64b2cfac5` the customer build compiles `STACK_OPTION_SEGMENTATION` in (stack
-#2992), and this example keeps the stack's defaults for `Max_Segments_Accepted`
-and `APDU_Segment_Timeout`. Table 12-13 footnote 1: "These properties are
+(`Segmentation_Supported` = `segmented-both`), by the stack: its default build
+compiles `STACK_OPTION_SEGMENTATION` in, and this example keeps the stack's
+defaults for `Max_Segments_Accepted` and `APDU_Segment_Timeout`. Table 12-13 footnote 1: "These properties are
 required if, and shall be present only if, segmentation of any kind is
 supported" - they are not rows in section 11 because its generator lists only
-unconditionally required properties. (At the previous pin, `abd4cee1`, this
-example answered `no-segmentation`.) `Max_APDU_Length_Accepted` is 1476
-octets, the BACnet/IP maximum (`MAX_APDU_LENGTH` in `main.cpp`).
+unconditionally required properties. `Max_APDU_Length_Accepted` is 1476
+octets, the BACnet/IP maximum (the stack's default).
 
 ## 6. Standard object types supported
 
@@ -142,17 +140,12 @@ BACnet/SC, MS/TP, Ethernet (Annex H) and PTP are not supported.
 Static device binding is **not required** to be pre-configured, but this
 device does perform dynamic device binding: Channel 1 (Garnet) carries a
 reference to a remote device (`REMOTE_DEVICE_INSTANCE` = 389016 by default),
-named with `refUseDeviceIdentifier = true`. The stack's Device_Address_Binding
-(DAB) resolves that device's address from I-Am traffic - its own Who-Is for the
-device (broadcast at start-up, then hourly; it reaches the subnet since
-`common/` 3.4.0), or the `'d'` (DiscoverRemote) demo key's manual
+named with `refUseDeviceIdentifier = true`. The stack learns that device's
+address from I-Am traffic - the answer to its own Who-Is for the device
+(broadcast at start-up, then hourly), or to the `'d'` (DiscoverRemote) key's
 `BACnetStack_SendWhoIs` - lists it in the Device object's
 `Device_Address_Binding`, and then sends the remote WriteProperty itself. See
-[TUTORIAL.md](../TUTORIAL.md#how-the-remote-write-actually-happens) for the
-full mechanism and why this example does **not** register
-`RegisterCallbackChannelSendWritePropertyToRemote` or
-`RegisterCallbackScheduleSendWritePropertyToRemote` - both were removed from
-this stack's customer surface at the pinned commit.
+[TUTORIAL.md](../TUTORIAL.md#how-the-remote-write-actually-happens).
 
 ## 9. Networking options
 
@@ -290,7 +283,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 | Current_Command_Priority | BACnetOptionalUnsigned | stack | no |
 
-### Lighting Output 1 "Jade" - REAL 0-100%; commandable via a 16-slot Priority_Array (WriteProperty/DS-WP-B) AND via the typed Lighting_Command SEQUENCE (DS-LO-B). The lighting engine is B-LD-CPP's (main.cpp section 1b): it runs every Table 12-67 operation over time - Present_Value is the target, Tracking_Value the level being driven, In_Progress fadeActive/rampActive while it moves, Egress_Active TRUE during a warn's egress time; NONE is refused. Jade is also Channel 1's local member, so a Channel write, a WriteGroup or Schedule 1 writes its Present_Value the same way. The dimming defaults and Egress_Time are writable, range-checked. Last_On_Value and Default_On_Value (100.0; required in 135-2024, cl. 12.54.44/45) are served by the app, Current_Command_Priority and Property_List by the stack.
+### Lighting Output 1 "Jade" - REAL 0-100%; commandable via a 16-slot Priority_Array (WriteProperty/DS-WP-B) AND via the typed Lighting_Command SEQUENCE (DS-LO-B). The lighting engine (main.cpp section 3) runs every Table 12-67 operation over time - Present_Value is the target, Tracking_Value the level being driven, In_Progress fadeActive/rampActive while it moves, Egress_Active TRUE during a warn's egress time; NONE is refused. Jade is also Channel 1's local member, so a Channel write, a WriteGroup or Schedule 1 writes its Present_Value the same way. The dimming defaults and Egress_Time are writable, range-checked. Last_On_Value and Default_On_Value (100.0; required in 135-2024, cl. 12.54.44/45) are served by the app, Current_Command_Priority and Property_List by the stack.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -317,7 +310,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Last_On_Value | Real | app | no |
 | Default_On_Value | Real | app | no |
 
-### Channel 1 "Garnet" - F-CHANNEL / F-EXTWRITE (canonical). BACnetChannelValue REAL, commandable via a 16-slot Priority_Array the application holds. At 64b2cfac5 every write to it (client WriteProperty, WriteGroup, the Schedule) reaches SetPropertyReal/SetPropertyNull on PRESENT_VALUE with a priority, not on PRIORITY_ARRAY with an index as BACnetStack_AddChannelObject's doc says, so both shapes are accepted (stack #3955, TODO.md). List_Of_Object_Property_References and Execution_Delay are stack-held, set with BACnetStack_AddObjectPropertyReferenceToChannel: one local reference to Lighting Output 1 (Jade), one remote reference to device 389016's Lighting Output 1. Every write to Present_Value - a matching WriteGroup (DS-WG-E-B), a WriteProperty or Schedule 1's write - is forwarded to both (cl. 12.53.5): Jade through the Set callbacks, device 389016 with a WriteProperty the stack sends through its Device_Address_Binding (proved by tests/channel_fanout_test.py). Write_Status is kept by the application from those writes' results (main.cpp section 2e): IDLE until the first write, IN_PROGRESS while a member's answer is outstanding, then SUCCESSFUL or FAILED (cl. 12.53.7) - FAILED after Schedule 1's start-up write, which is made before device 389016 is bound; a WriteProperty of Present_Value while IN_PROGRESS is refused with OBJECT / BUSY. Last_Priority starts at 16 (cl. 12.53.6).
+### Channel 1 "Garnet" - DS-WG-E-B, DS-WP-A. BACnetChannelValue REAL, commandable via a 16-slot Priority_Array the application holds. Every write to it (client WriteProperty, WriteGroup, the Schedule) reaches SetPropertyReal/SetPropertyNull on PRESENT_VALUE with a priority (BACnetStack_AddChannelObject's doc); a write on PRIORITY_ARRAY with an index is accepted too. List_Of_Object_Property_References is stack-held, set with BACnetStack_AddObjectPropertyReferenceToChannel: one local reference to Lighting Output 1 (Jade), one remote reference to device 389016's Lighting Output 1. Every write to Present_Value - a matching WriteGroup (DS-WG-E-B), a WriteProperty or Schedule 1's write - is passed on to both (cl. 12.53.5): Jade through the Set callbacks, device 389016 with a WriteProperty the stack sends through its Device_Address_Binding (proved by tests/channel_fanout_test.py). Write_Status is kept by the stack from those writes' results (main.cpp section 5): IDLE until the first write, IN_PROGRESS while a member's answer is outstanding, then SUCCESSFUL or FAILED (cl. 12.53.7) - FAILED after Schedule 1's start-up write, which is made before device 389016 is bound; a WriteProperty of Present_Value while IN_PROGRESS is refused with OBJECT / BUSY. Last_Priority starts at 16 (cl. 12.53.6).
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -326,7 +319,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Object_Type | BACnetObjectType | stack | no |
 | Present_Value | BACnetChannelValue | stack | yes |
 | Last_Priority | Unsigned | app | no |
-| Write_Status | BACnetWriteStatus | app | no |
+| Write_Status | BACnetWriteStatus | stack | no |
 | Status_Flags | BACnetStatusFlags | stack | no |
 | Out_Of_Service | Boolean | app | no |
 | List_Of_Object_Property_References | BACnetARRAY[N] of BACnetDeviceObjectPropertyReference | stack | no |
@@ -335,7 +328,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Control_Groups | BACnetARRAY[N] of Unsigned32 | app | yes |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Schedule 1 "Saffron" - F-SCHED-E (canonical). Present_Value, Effective_Period and Priority_For_Writing are genuinely served - by the STACK's own Schedule engine, configured through the dedicated API (BACnetStack_AddScheduleObject, AddScheduleWeeklyTimeValue [09:00 on / 17:00 off daily], SetScheduleDefault, SetScheduleEffectivePeriod, SetSchedulePriorityForWriting [12]) rather than a GetProperty callback, which is what this generator's simple app/stack heuristic looks for; they are listed as accepted only because the generator has no third category for 'served by a dedicated stack API, not a callback'. AddScheduleObjectPropertyReference points the Schedule at Channel 1's Present_Value, written at Priority_For_Writing 12 (until v1.2.0 it named the Channel's Priority_Array, which a Channel does not have); one demo AddScheduleExceptionEventWithCalendarEntry covers today from 00:00:05, so it is in effect from start-up. Channel 1 forwards the Schedule's write to its members (cl. 12.53.5). Reliability has no fault condition this example detects, so it is accepted at the generic default (normal), the same pattern as Network Port's Reliability below.
+### Schedule 1 "Saffron" - SCHED-E-B. Present_Value, Effective_Period and Priority_For_Writing are served by the stack's own Schedule engine, configured through the dedicated API (BACnetStack_AddScheduleObject, AddScheduleWeeklyTimeValue [09:00 on / 17:00 off daily], SetScheduleDefault, SetScheduleEffectivePeriod, SetSchedulePriorityForWriting [12]) rather than a GetProperty callback. AddScheduleObjectPropertyReference points the Schedule at Channel 1's Present_Value, written at Priority_For_Writing 12; one demo AddScheduleExceptionEventWithCalendarEntry covers today from 00:00:05, so it is in effect from start-up. Channel 1 passes the Schedule's write on to its members (cl. 12.53.5). Reliability has no fault condition this example detects, so it is accepted at the generic default (normal), the same pattern as Network Port's Reliability below.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -352,7 +345,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Out_Of_Service | Boolean | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Calendar 1 "Cream" - F-SCHED-E support object. Present_Value ("is today in Date_List") is honestly always false: Date_List is a BACnetLIST of BACnetCalendarEntry (a variable-length list of a CHOICE type) and this stack build's customer surface has no Get callback shape that fits it (verified against CASBACnetStackDLL.h at the pin) - see TODO.md. Schedule 1's own exception-event scheduling does not depend on this: it uses the direct date/period form, AddScheduleExceptionEventWithCalendarEntry, confirmed functional in the stack's own doc comment (unlike AddScheduleExceptionEventWithCalendarReference, which the same doc comment says does not yet resolve a Calendar's Date_List - stack issue #963).
+### Calendar 1 "Cream" - Present_Value ("is today in Date_List") is always false: this example adds Calendar 1 with plain BACnetStack_AddObject, so its Date_List is empty; the stack-held Calendar (BACnetStack_AddCalendarObject) is not used yet - see TODO.md. Schedule 1's own exception-event scheduling does not depend on this: it uses the direct date/period form, AddScheduleExceptionEventWithCalendarEntry.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|

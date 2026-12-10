@@ -3,16 +3,16 @@
 """What B-LS's Lighting Output Wire Tests share: Jade's numbers, and starting it.
 
 Ported from BACnetProfileExample-B-LD-CPP's tests/ld_setup.py with its Lighting Output
-engine (main.cpp section 1b); fade_test.py, ramp_step_test.py, stop_priority_test.py and
+engine (main.cpp section 3); fade_test.py, ramp_step_test.py, stop_priority_test.py and
 warn_test.py are B-LD's tests, aimed at this device.
 
 The setup, all on one host:
 
-    test client (127.0.0.1, ephemeral UDP port) - the Peer: a Python BACnet client
+    test client (127.0.0.1, ephemeral UDP port) - the client: a Python BACnet client
         |  BACnet/IP, unicast
     BACnetExampleBLS   UDP --port   Lighting Output 1 "Jade"
 
-The Peer plays the part of whatever commands the light on a real site - a lighting
+The client plays the part of whatever commands the light on a real site - a lighting
 controller, a wall-station gateway, an operator workstation. It writes Lighting_Command
 and Present_Value and reads the light back over the wire exactly as those would; nothing
 reaches into the example any other way.
@@ -96,10 +96,11 @@ def parser(description):
     return arguments
 
 
-def start_light(args, label="light", environment=None):
-    """Start the example, then relinquish Schedule 1's start-up write to Jade (via Channel 1,
-    priority 12) so the light is off and idle."""
-    example = wiretest.start(args.exe, ["--port", args.port], label, environment)
+def start_light(args, label="light", environment=None, options=()):
+    """Start the example on --port, `options` added to its command line, then relinquish
+    Schedule 1's start-up write to Jade (via Channel 1, priority 12) so the light is off
+    and idle."""
+    example = wiretest.start(args.exe, ["--port", args.port, *options], label, environment)
     light = Light(args)
     try:
         if not reset(light):
@@ -110,7 +111,7 @@ def start_light(args, label="light", environment=None):
 
 
 class Light:
-    """Lighting Output 1 as the Peer sees it: a wiretest.Client aimed at the device.
+    """Lighting Output 1 as the client sees it: a wiretest.Client aimed at the device.
     Up to two retries after 1 s each, as a BACnet client makes (it prints [RETRY] when
     one is needed): a lost datagram must not eat a fade's sampling window."""
 

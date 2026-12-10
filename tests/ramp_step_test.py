@@ -17,7 +17,7 @@ ANSI/ASHRAE 135-2024 Table 12-67:
 Table 12-66: a command without ramp-rate / step-increment uses Default_Ramp_Rate /
 Default_Step_Increment.
 
-The Peer ramps the light 0 -> 60% at 30 %/s and measures the rate from its samples (a
+The client ramps the light 0 -> 60% at 30 %/s and measures the rate from its samples (a
 light that snapped, or that faded over a fixed time, has the wrong slope), then ramps
 with Default_Ramp_Rate, then steps it.
 """

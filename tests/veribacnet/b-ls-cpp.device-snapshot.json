@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-24T22:39:15.652Z",
+  "capturedAt": "2026-12-10T01:40:37.679Z",
   "derivedBibbs": [
     "DM-DCC-B",
     "DM-DDB-B",
@@ -11,14 +11,16 @@
   ],
   "errors": [],
   "iam": {
+    "address": "127.0.0.1",
     "deviceInstance": 389017,
     "maxApdu": 1476,
+    "port": 47840,
     "segmentation": "both",
     "vendorId": 389
   },
   "identity": {
-    "applicationSoftwareVersion": "1.3.1",
-    "firmwareRevision": "6.0.23.0",
+    "applicationSoftwareVersion": "1.4.0",
+    "firmwareRevision": "6.3.0.0",
     "modelName": "CAS BACnet Stack Example - B-LS",
     "objectName": "Chipkin Example B-LS",
     "protocolRevision": 30,
@@ -552,7 +554,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "1.3.1"
+            "value": "1.4.0"
           }
         },
         "databaseRevision": {
@@ -587,7 +589,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.0.23.0"
+            "value": "6.3.0.0"
           }
         },
         "localDate": {
@@ -595,9 +597,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 24,
-              "month": 10,
-              "weekday": 6,
+              "day": 9,
+              "month": 12,
+              "weekday": 3,
               "year": 2026
             }
           }
@@ -607,10 +609,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 15,
+              "hour": 18,
               "hundredths": 0,
-              "minute": 39,
-              "second": 13
+              "minute": 40,
+              "second": 42
             }
           }
         },
@@ -1245,9 +1247,9 @@
                 "period": {
                   "calendarEntry": {
                     "value": {
-                      "day": 24,
+                      "day": 9,
                       "kind": "date",
-                      "month": 10,
+                      "month": 12,
                       "weekday": 255,
                       "year": 2026
                     }
@@ -1255,7 +1257,23 @@
                 },
                 "timeValues": {
                   "tag": "constructed",
-                  "value": []
+                  "value": [
+                    {
+                      "time": {
+                        "tag": "time",
+                        "value": {
+                          "hour": 0,
+                          "hundredths": 0,
+                          "minute": 0,
+                          "second": 5
+                        }
+                      },
+                      "value": {
+                        "tag": "real",
+                        "value": 100
+                      }
+                    }
+                  ]
                 }
               }
             ]
@@ -1706,8 +1724,8 @@
         "presentValue": {
           "status": "ok",
           "value": {
-            "tag": "constructed",
-            "value": []
+            "tag": "real",
+            "value": 100
           }
         },
         "statusFlags": {
@@ -1725,9 +1743,9 @@
         "writeStatus": {
           "status": "ok",
           "value": {
-            "name": "idle",
+            "name": "inProgress",
             "tag": "enumerated",
-            "value": 0
+            "value": 1
           }
         }
       },
@@ -1773,7 +1791,7 @@
           "status": "ok",
           "value": {
             "tag": "real",
-            "value": 0
+            "value": 100
           }
         },
         "defaultRampRate": {
@@ -1816,7 +1834,7 @@
           "status": "ok",
           "value": {
             "tag": "real",
-            "value": 0
+            "value": 100
           }
         },
         "lightingCommand": {
@@ -2004,6 +2022,27 @@
             "value": 47840
           }
         },
+        "bbmdAcceptFdRegistrations": {
+          "status": "ok",
+          "value": {
+            "tag": "boolean",
+            "value": false
+          }
+        },
+        "bbmdBroadcastDistributionTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
+        "bbmdForeignDeviceTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
         "changesPending": {
           "status": "ok",
           "value": {
@@ -2176,13 +2215,6 @@
             "value": 2
           }
         },
-        "referencePort": {
-          "status": "ok",
-          "value": {
-            "tag": "unsignedInt",
-            "value": 4194303
-          }
-        },
         "reliability": {
           "status": "ok",
           "value": {
@@ -2215,6 +2247,9 @@
         "bacnetIpMode",
         "ipSubnetMask",
         "bacnetIpUdpPort",
+        "bbmdAcceptFdRegistrations",
+        "bbmdBroadcastDistributionTable",
+        "bbmdForeignDeviceTable",
         "changesPending",
         "command",
         "fdBbmdAddress",
@@ -2225,7 +2260,6 @@
         "networkNumberQuality",
         "networkType",
         "protocolLevel",
-        "referencePort",
         "commandValidationResult"
       ]
     }
