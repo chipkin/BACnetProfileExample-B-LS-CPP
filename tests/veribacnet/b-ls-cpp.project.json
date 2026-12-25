@@ -1,8 +1,8 @@
 {
   "defaults": {
     "selectionCounts": {
-      "catalog": 1723,
-      "selected": 114
+      "catalog": 1739,
+      "selected": 115
     },
     "tests": [
       "btl-1351-7-1-1",
@@ -21,6 +21,9 @@
       "btl-1351-9-22-2-10",
       "btl-1351-9-22-2-11",
       "btl-btlst-9-22-1-6",
+      "btl-1351-9-22-2-1",
+      "btl-1351-7-3-1-3-command-prioritization-test",
+      "btl-1351-9-22-1-2",
       "btl-1351-7-3-2-34-3",
       "btl-1351-8-22-1",
       "btl-1351-7-3-2-23-8-list-of-object-property-reference-external-test",
@@ -65,8 +68,8 @@
       "btl-1351-9-30-1-2",
       "btl-1351-9-31-1-1",
       "btl-1351-9-31-1-2",
+      "btl-1351-7-3-2-46-1-2-verify-network-configuration-through-network-port-object-test",
       "btl-1351-7-3-1-2-relinquish-default-test",
-      "btl-1351-7-3-1-3-command-prioritization-test",
       "btl-1351-7-3-2-8-1-single-date-rollover-test",
       "btl-1351-7-3-2-8-2-date-range-test",
       "btl-1351-7-3-2-8-3-weeknday-test",
@@ -102,7 +105,6 @@
       "btl-1351-7-3-2-39-7",
       "btl-1351-7-3-2-39-8",
       "btl-1351-7-3-2-39-9",
-      "btl-1351-7-3-2-46-5-apdu-length-test",
       "btl-1351-7-3-1-27-1",
       "btl-1351-7-3-1-27-2",
       "btl-1351-7-3-1-27-3",
@@ -112,12 +114,11 @@
       "btl-1351-7-3-1-27-7",
       "btl-1351-7-3-1-27-8",
       "btl-1351-7-3-1-27-9",
+      "btl-1351-7-3-2-46-5-apdu-length-test",
       "btl-1351-8-22-3",
       "btl-1351-8-22-2",
-      "btl-1351-9-22-1-2",
       "btl-1351-9-22-1-1",
       "btl-1351-9-22-2-2",
-      "btl-1351-9-22-2-1",
       "btl-1351-9-24-1-1"
     ]
   },
