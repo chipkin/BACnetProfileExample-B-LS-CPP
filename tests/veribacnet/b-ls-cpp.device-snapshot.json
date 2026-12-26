@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-10T01:40:37.679Z",
+  "capturedAt": "2026-12-25T22:54:15.221Z",
   "derivedBibbs": [
     "DM-DCC-B",
     "DM-DDB-B",
@@ -20,7 +20,7 @@
   },
   "identity": {
     "applicationSoftwareVersion": "1.4.0",
-    "firmwareRevision": "6.3.0.0",
+    "firmwareRevision": "6.4.0.0",
     "modelName": "CAS BACnet Stack Example - B-LS",
     "objectName": "Chipkin Example B-LS",
     "protocolRevision": 30,
@@ -589,7 +589,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.3.0.0"
+            "value": "6.4.0.0"
           }
         },
         "localDate": {
@@ -597,9 +597,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 9,
+              "day": 25,
               "month": 12,
-              "weekday": 3,
+              "weekday": 5,
               "year": 2026
             }
           }
@@ -609,10 +609,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 18,
+              "hour": 15,
               "hundredths": 0,
-              "minute": 40,
-              "second": 42
+              "minute": 54,
+              "second": 18
             }
           }
         },
@@ -1247,7 +1247,7 @@
                 "period": {
                   "calendarEntry": {
                     "value": {
-                      "day": 9,
+                      "day": 25,
                       "kind": "date",
                       "month": 12,
                       "weekday": 255,
@@ -1285,22 +1285,27 @@
             "tag": "constructed",
             "value": [
               {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 1,
-                  "type": "channel"
-                }
-              },
-              {
-                "tag": "unsignedInt",
-                "value": 85
-              },
-              {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 389017,
-                  "type": "device"
-                }
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 1,
+                      "type": "channel"
+                    }
+                  },
+                  {
+                    "tag": "unsignedInt",
+                    "value": 85
+                  },
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 389017,
+                      "type": "device"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -1684,15 +1689,43 @@
             "tag": "constructed",
             "value": [
               {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 1,
-                  "type": "lightingOutput"
-                }
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 1,
+                      "type": "lightingOutput"
+                    }
+                  },
+                  {
+                    "tag": "unsignedInt",
+                    "value": 85
+                  }
+                ]
               },
               {
-                "tag": "unsignedInt",
-                "value": 85
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 1,
+                      "type": "lightingOutput"
+                    }
+                  },
+                  {
+                    "tag": "unsignedInt",
+                    "value": 85
+                  },
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 389016,
+                      "type": "device"
+                    }
+                  }
+                ]
               }
             ]
           }

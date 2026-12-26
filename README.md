@@ -19,7 +19,7 @@ the Channel's `Write_Status` says whether every one of those writes worked.
   Statement: every object, every property, and who answers it.
 
 > **Versions:** this document describes **example v1.4.0**, built and verified
-> against **CAS BACnet Stack 6.3.0** (`6.x` @ `343774c8d`), at
+> against **CAS BACnet Stack 6.4.0** (`6.x` @ `1cafa459b`), at
 > **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
@@ -333,7 +333,7 @@ Expected output:
 
 ```
 BACnet B-LS (Lighting Supervisor) Example - C++ v1.4.0
-CAS BACnet Stack version: 6.3.0.0
+CAS BACnet Stack version: 6.4.0.0
 Common helper (common/) version: 3.7.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
